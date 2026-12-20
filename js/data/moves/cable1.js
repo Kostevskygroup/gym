@@ -5,7 +5,7 @@ import {STAND, STAND_F, ANKLE_Y, FLOOR_Y} from './kit.js';
 const TOP = 0, SW = 34, HI = 24, LO = 198;
 // Башня кроссовера в профиль: серебристая колонна с кареткой-роликом (cx, py) со стороны человека, за ней стек.
 // d: −1 — человек слева от башни, 1 — справа. Трос: блоки стека → верхние ролики → каретка. top — верх башни.
-function tower(cx, py, d = -1, lift = 18, top = TOP) {
+export function tower(cx, py, d = -1, lift = 18, top = TOP) {
   const sx = d < 0 ? cx + 9 : cx - 9 - SW, L = Math.min(cx, sx) - 6, R = Math.max(cx, sx + SW) + 6;
   return [
     {k: 'line', p: [[d < 0 ? cx - 24 : L, 211], [d < 0 ? R : cx + 24, 211]], w: 6, z: -1},
@@ -17,11 +17,11 @@ function tower(cx, py, d = -1, lift = 18, top = TOP) {
   ];
 }
 // Точки кадра: верх и дальний край башни.
-const fitT = (cx, d = -1) => [[cx - d * (SW + 18), 30], [cx, 30]];
+export const fitT = (cx, d = -1) => [[cx - d * (SW + 18), 30], [cx, 30]];
 // Трос от каретки к рукояти / манжете (handle — кружок рукояти на конце).
-const cab = (cx, py, to = 'hn', z = 8, handle = true) => ({k: 'cable', from: [cx, py], to, z, handle});
+export const cab = (cx, py, to = 'hn', z = 8, handle = true) => ({k: 'cable', from: [cx, py], to, z, handle});
 // Прямая рукоять в профиль — торцом в кисти.
-const BAR = {k: 'handle', at: 'hn', r: 4.6, z: 8};
+export const BAR = {k: 'handle', at: 'hn', r: 4.6, z: 8};
 // Канат: узел у троса, прядь от узла к кисти.
 const knot = d => ({p: 'hn', d});
 const rope = d => [

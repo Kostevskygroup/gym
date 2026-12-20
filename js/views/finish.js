@@ -10,6 +10,7 @@ import {ACH} from '../stats.js';
 import {keepAwake, haptic} from '../platform.js';
 import {stopRest} from '../timer.js';
 import {planWeek} from '../logic.js';
+import {inCycle, timesDone, weekAt} from '../cycle.js';
 import {backupDue} from '../backup.js';
 import {cloudOk} from '../sync.js';
 
@@ -65,9 +66,15 @@ function save(k) {
 // «Было → стало»: лучший подход каждого упражнения против прошлого раза с ним.
 const improvements = s => {const exOf = id => P.exOf(state.db, id); return lastDeltas(s, state.db.sessions, exOf).map(d => `${exOf(d.id).n}: ${deltaTxt(d)}`);};
 
+// Номер недели для отчёта: по программе (если она по неделям) или по календарю.
+function weekOf(s) {
+  const before = state.db.sessions.filter(x => x.id !== s.id && new Date(x.date) <= new Date(s.date)), ph = P.phaseOf(state.db, s.phase);
+  return inCycle(ph, s.wo) ? weekAt(ph, s.wo, timesDone(before, s.phase, ph, s.wo)) : planWeek(state.db.sessions.filter(x => x.id !== s.id), new Date(s.date));
+}
+
 export function report(s, prs) {
   const exOf = id => P.exOf(state.db, id), lw = state.db.bw.at(-1);
-  let t = `Неделя ${planWeek(state.db.sessions.filter(x => x.id !== s.id), new Date(s.date))} · ${P.phaseOf(state.db, s.phase).label} · ${s.wo} · ${fmtD(s.date)}${s.dur ? ' · ' + s.dur + ' мин' : ''}\n`;
+  let t = `Неделя ${weekOf(s)} · ${P.phaseOf(state.db, s.phase).label} · ${s.wo} · ${fmtD(s.date)}${s.dur ? ' · ' + s.dur + ' мин' : ''}\n`;
   Object.entries(s.entries).forEach(([id, e]) => {
     const x = exOf(id);
     t += `${x.n}: ${e.map(r => x.t === 'w' ? `${r.a}×${r.b}` : r.b).join(', ')}${s.swaps && Object.values(s.swaps).includes(id) ? ' (замена)' : ''}\n`;

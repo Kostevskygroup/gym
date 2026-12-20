@@ -2,6 +2,8 @@
 import {EX} from './data/exercises.js';
 import {W} from './data/program.js';
 import {EQUIP} from './data/equipment.js';
+import {target} from './logic.js';
+import {templatePlan} from './data/templates.js';
 
 export const PHASES = ['p1', 'p2', 'p3'];
 // Типы упражнений на пресс — чередуются по дням (одно упражнение в конце тренировки).
@@ -23,11 +25,17 @@ export const allEx = db => ({...EX, ...(db.custom || {})});
 export const exOf = (db, id) => EX[id] || (db.custom || {})[id] || {n: id + ' (удалено)', g: null, img: null, t: 'w', setup: '', how: [], bad: [], gone: 1};
 export const planOf = db => db.plan || W;
 export const phaseOf = (db, p) => planOf(db)[p] || W[p] || {label: p, sub: '', hint: '', w: {}};
+// Тренировок в неделю: своё число у этапа или обычное (3 на первом, 4 дальше).
+export const perWeek = (db, p) => phaseOf(db, p).per || target(p);
+// Сколько тренировок нужно, чтобы неделя пошла в серию: план минус одна, но не меньше двух.
+export const streakNeed = db => Math.max(2, perWeek(db, db.phase) - 1);
 export const woKeys = (db, p) => Object.keys(phaseOf(db, p).w);
 
 export const toItem = x => Array.isArray(x) ? {id: x[0], s: x[1], r: String(x[2]), n: x[3] || '', ...(x[4] || {})} : {...x};
+// Замена на сегодня: заметка sp относится только к исходному упражнению.
+const swapped = ({sp, ...it}, id) => ({...it, id, orig: it.id});
 export function itemsOf(db, phase, wo, swap = {}) {
-  return (phaseOf(db, phase).w[wo] || []).map(toItem).map(it => swap[it.id] ? {...it, id: swap[it.id], orig: it.id} : it);
+  return (phaseOf(db, phase).w[wo] || []).map(toItem).map(it => swap[it.id] ? swapped(it, swap[it.id]) : it);
 }
 
 const STEP_DEFAULT = 2.5;
@@ -41,7 +49,9 @@ function editWo(db, ph, wo, fn) {
   plan[ph] = {...plan[ph], w: {...plan[ph].w, [wo]: fn(plan[ph].w[wo].map(toItem))}};
   return {...db, plan};
 }
-export const setItem = (db, ph, wo, i, patch) => editWo(db, ph, wo, arr => arr.map((x, k) => k === i ? {...x, ...patch} : x));
+// Свои повторы отменяют повторы по неделям (rp).
+const patched = ({rp, ...x}, patch) => ({...x, ...(rp && patch.r === undefined ? {rp} : {}), ...patch});
+export const setItem = (db, ph, wo, i, patch) => editWo(db, ph, wo, arr => arr.map((x, k) => k === i ? patched(x, patch) : x));
 export const removeItem = (db, ph, wo, i) => editWo(db, ph, wo, arr => arr.filter((_, k) => k !== i));
 export function moveItem(db, ph, wo, i, dir) {
   return editWo(db, ph, wo, arr => {
@@ -60,8 +70,20 @@ export function addItem(db, ph, wo, id) {
     return [...arr, e.t === 'c' ? {id, s: 1, r: '10', n: ''} : {id, s: 3, r: e.t === 't' ? '30' : '10–12', n: ''}];
   });
 }
-export const replaceItem = (db, ph, wo, from, to) => editWo(db, ph, wo, arr => arr.map(x => x.id === from ? {...x, id: to} : x));
-export const resetPlan = db => ({...db, plan: null});
+// У программы по неделям запоминаем, что стояло раньше (from): план весов и замена из программы относятся к нему.
+function replaced(x, to) {
+  if (!x.kg && !x.alt) return {...x, id: to};
+  const {from, ...base} = x, first = from || x.id;
+  return to === first ? {...base, id: to} : {...base, id: to, from: first};
+}
+export const replaceItem = (db, ph, wo, from, to) => editWo(db, ph, wo, arr => arr.map(x => x.id === from ? replaced(x, to) : x));
+// Программа по неделям возвращается к своему шаблону, а не к общей программе приложения; счёт недель продолжается.
+export function resetPlan(db) {
+  const cycle = db.plan && Object.values(db.plan).find(p => p.wk);
+  if (!cycle) return {...db, plan: null};
+  const plan = templatePlan('ksenia', cycle.from || null), days = Object.keys(plan[db.phase].w);
+  return {...db, plan, wo: days.includes(db.wo) ? db.wo : days[0]};
+}
 
 export const isGymEquip = eq => Object.prototype.hasOwnProperty.call(EQUIP, eq);
 
@@ -101,10 +123,15 @@ export function renameDay(db, from, to) {
   const n = cleanDay(to);
   if (n === from) return db;
   if (PHASES.some(ph => planOf(db)[ph] && planOf(db)[ph].w[n])) throw new Error('Такой день уже есть');
-  return {...eachPhase(db, w => Object.fromEntries(Object.entries(w).map(([k, v]) => [k === from ? n : k, v]))), wo: db.wo === from ? n : db.wo};
+  const ren = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k === from ? n : k, v]));
+  const out = {...eachPhase(db, ren), wo: db.wo === from ? n : db.wo}, cycle = PHASES.some(ph => out.plan[ph] && out.plan[ph].wk);
+  if (!cycle) return out;
+  // неделя считается по сделанным тренировкам этого дня — переименовываем день и в них, иначе счёт начнётся заново
+  const plan = Object.fromEntries(Object.entries(out.plan).map(([ph, p]) => [ph, p.wk ? {...p, wk: ren(p.wk), min: ren(p.min || {})} : p]));
+  return {...out, plan, sessions: db.sessions.map(s => s.wo === from ? {...s, wo: n} : s)};
 }
 export function removeDay(db, name) {
-  if (PHASES.some(ph => Object.keys(planOf(db)[ph]?.w || {}).length <= 1)) throw new Error('Это последний день — его нельзя удалить');
+  if (PHASES.some(ph => {const w = planOf(db)[ph]?.w || {}; return Object.keys(w).length <= 1 && (w[name] || !planOf(db)[ph]?.wk);})) throw new Error('Это последний день — его нельзя удалить');
   const out = eachPhase(db, w => {const {[name]: _, ...rest} = w; return rest;});
   return {...out, wo: db.wo === name ? woKeys(out, db.phase)[0] : db.wo};
 }

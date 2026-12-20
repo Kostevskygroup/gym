@@ -2,6 +2,7 @@
 import {DAY, fmtN} from './format.js';
 import {planWeek, weekKey, RANGE, target, bestSet, setScore} from './logic.js';
 import {PHASES} from './program.js';
+import {isCycle, position, cycleWeeks} from './cycle.js';
 
 const byDate = (a, b) => new Date(a.date) - new Date(b.date);
 const UNIT = {r: 'повт', t: 'с'};
@@ -18,10 +19,23 @@ export function roadmap(sessions, phase, now = new Date()) {
   return {week, stages, weeks, left: b ? Math.max(0, b - week + 1) : null, next: PHASES[ci + 1] || null};
 }
 
+// То же для программы по неделям (plan[этап].wk): неделя — по сделанным тренировкам, а не по календарю.
+export function cycleRoadmap(sessions, phase, plan) {
+  if (!isCycle(plan[phase])) return null;
+  const ci = PHASES.indexOf(phase), here = position(sessions, phase, plan[phase]);
+  if (!here) return null; // все дни с неделями удалены в редакторе
+  const stages = PHASES.map((k, i) => {
+    const p = isCycle(plan[k]) ? position(sessions, k, plan[k]) : null;
+    return {key: k, range: p ? [p.from, p.to] : RANGE[k], status: i < ci ? 'done' : i === ci ? 'now' : 'next', done: sessions.filter(s => s.phase === k).length};
+  });
+  const next = PHASES[ci + 1] || null;
+  return {week: here.week, stages, weeks: cycleWeeks(sessions, phase, plan[phase]), left: next ? (here.finished ? 0 : here.to - here.week + 1) : null, next};
+}
+
 // kind: 'set' — подход целиком (после тренировки), 'trend' — коротко, что изменилось (за месяц).
 const delta = (id, t, was, now, kind) => {
   const byW = t === 'w' && +now.a !== +was.a;
-  const pct = byW ? Math.round((now.a / was.a - 1) * 100) : Math.round((now.b / was.b - 1) * 100);
+  const pct = byW && !+was.a ? null : byW ? Math.round((now.a / was.a - 1) * 100) : Math.round((now.b / was.b - 1) * 100);
   return {id, t, was, now, pct, kind};
 };
 

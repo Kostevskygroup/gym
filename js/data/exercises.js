@@ -1,6 +1,7 @@
 // type: w = вес+повторы, r = повторы, t = секунды, c = минуты
 import {META} from './meta.js';
 import {LIB} from './library.js';
+import {LIB2} from './library2.js';
 
 // g: группа мышц (для замены); img: тренажёр из EQUIP (фото img/<img>.jpg); knee: 1 = нагружает колени; x2: 1 = вес на руку/ногу (объём ×2); risky: 1 = только если колени спокойны; cr — роль в прессе: stab стабилизация, flex скручивание, side анти-вращение/бок
 const BASE = {
@@ -66,4 +67,4 @@ export const withMeta = (base, meta) => Object.fromEntries(Object.entries(base).
   if (m.x2 !== undefined) {if (m.x2) out.x2 = 1; else delete out.x2;}
   return [id, out];
 }));
-export const EX = {...withMeta(BASE, META), ...withMeta(LIB, {})};
+export const EX = {...withMeta(BASE, META), ...withMeta(LIB, {}), ...withMeta(LIB2, {})};

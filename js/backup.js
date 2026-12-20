@@ -3,8 +3,9 @@ import {DAY} from './format.js';
 import {EQUIP} from './data/equipment.js';
 import {EX} from './data/exercises.js';
 import {CORE_ROLES} from './builder.js';
+import {isOldKsenia, templatePlan, withCycle} from './data/templates.js';
 
-export const DB_V = 3;
+export const DB_V = 4;
 const PHASES = ['p1', 'p2', 'p3'];
 const TYPES = ['w', 'r', 't', 'c'];
 const STEPS = [0.5, 1, 1.25, 2, 2.5, 4, 5, 10];
@@ -58,6 +59,32 @@ function uniqSessions(arr) {
   return out;
 }
 
+// Поля программы по неделям (js/cycle.js): пропускаем только корректные, чужое и битое отбрасываем.
+const KG_RE = /^\d+([.,]\d+)?([–/]\d+([.,]\d+)?)*$/;
+const strs = (xs, re) => Array.isArray(xs) && xs.length && xs.every(x => re.test(String(x))) ? xs.map(String) : null;
+function normItem(x) {
+  const {kg, rp, rest, st, wu, alt, altk, from, ...out} = x, kgs = strs(kg, KG_RE), rps = strs(rp, /^\d+([–-]\d+)?$/);
+  const pos = v => inRange(n(v), 0.1, 100);
+  return {
+    ...out, s: Math.round(+x.s), r: String(x.r ?? ''), n: String(x.n ?? ''),
+    ...(kgs ? {kg: kgs} : {}), ...(rps ? {rp: rps} : {}),
+    ...(rest !== undefined && inRange(n(rest), 0, 600) ? {rest: n(rest)} : {}),
+    ...(pos(st) ? {st: n(st)} : {}), ...(pos(altk) ? {altk: n(altk)} : {}),
+    ...(Array.isArray(wu) && wu.length === 2 && wu.every(pos) ? {wu: wu.map(n)} : {}),
+    ...(typeof alt === 'string' ? {alt} : {}), ...(typeof from === 'string' ? {from} : {}),
+  };
+}
+function normCycle(ph) {
+  const days = o => obj(o) ? Object.entries(o).filter(([wo]) => Array.isArray(ph.w[wo])) : [];
+  const wk = Object.fromEntries(days(ph.wk).filter(([, v]) => Array.isArray(v) && v.length && v.every(x => Number.isInteger(x) && inRange(x, 1, 200))));
+  if (!Object.keys(wk).length) return {};
+  return {
+    wk, min: Object.fromEntries(days(ph.min).filter(([, v]) => inRange(+v, 5, 300)).map(([wo, v]) => [wo, +v])),
+    ...(inRange(+ph.per, 1, 7) ? {per: Math.round(+ph.per)} : {}), ...(ph.light === true ? {light: true} : {}),
+    ...(typeof ph.tpl === 'string' ? {tpl: ph.tpl} : {}), ...(okDate(ph.from) ? {from: ph.from} : {}),
+  };
+}
+
 function normPlan(p) {
   if (!obj(p) || !PHASES.every(k => obj(p[k]) && obj(p[k].w))) return null;
   const out = {};
@@ -67,9 +94,9 @@ function normPlan(p) {
       if (!Array.isArray(items)) return null;
       w[wo] = items.map(x => Array.isArray(x) ? {id: x[0], s: x[1], r: String(x[2] ?? ''), n: x[3] || '', ...(obj(x[4]) ? x[4] : {})} : x)
         .filter(x => obj(x) && typeof x.id === 'string' && inRange(+x.s, 1, 10))
-        .map(x => ({...x, s: Math.round(+x.s), r: String(x.r ?? ''), n: String(x.n ?? '')}));
+        .map(normItem);
     }
-    out[k] = {label: String(ph.label ?? k), sub: String(ph.sub ?? ''), hint: String(ph.hint ?? ''), w};
+    out[k] = {label: String(ph.label ?? k), sub: String(ph.sub ?? ''), hint: String(ph.hint ?? ''), w, ...normCycle(ph)};
   }
   return out;
 }
@@ -122,6 +149,11 @@ export function normalizeDB(raw) {
   db.wo = typeof d.wo === 'string' ? d.wo : 'А';
   if (obj(d.ach)) Object.entries(d.ach).forEach(([k, v]) => {if (okDate(v)) db.ach[k] = v;});
   db.plan = (+d.v || 1) < 3 ? oneCore(normPlan(d.plan)) : normPlan(d.plan);
+  // v4: прежняя программа Ксении → новая по неделям (история и рекорды остаются). Копия, прошедшая через
+  // старую версию приложения на втором телефоне, теряет номера недель — возвращаем их.
+  if ((+d.v || 1) < 4 && isOldKsenia(db.plan)) {
+    db.plan = templatePlan('ksenia'); db.phase = 'p1'; db.wo = Object.keys(db.plan.p1.w)[0];
+  } else if ((+d.v || 1) < 4) db.plan = withCycle(db.plan);
   db.custom = normCustom(d.custom);
   db.exs = normExs(d.exs);
   db.lastBackup = okDate(d.lastBackup) ? d.lastBackup : null;
@@ -254,6 +286,15 @@ export function tombstone(db, kind, key, now = new Date()) {
 export function untomb(db, kind, key) {
   const {[String(key)]: _, ...rest} = db.tomb[kind];
   return {...db, tomb: {...db.tomb, [kind]: rest}};
+}
+
+// Копия из облака. Телефон на старой версии присылает программу Ксении прежней или без весов — тогда верна своя,
+// а этап и день берём из копии, только если она уже по новой программе.
+export function readRemote(raw, local) {
+  const db = normalizeDB(raw);
+  if ((+raw?.v || 1) >= 4 || !local.plan || !Object.values(local.plan).some(p => p.wk) || !db.plan || !Object.values(db.plan).some(p => p.wk)) return db;
+  const old = isOldKsenia(normPlan(raw.plan));
+  return {...db, plan: local.plan, ...(old ? {phase: local.phase, wo: local.wo} : {})};
 }
 
 // Слияние копий с двух телефонов: записи объединяются (минус удалённые), настройки — с более свежей стороны.

@@ -271,7 +271,7 @@ test('migration v3: saved plans keep one core exercise per workout, types rotate
   assert.equal(db.plan.p1.w['А'].at(-1).id, 'crunch');
   assert.equal(db.plan.p1.w['А'][0].id, 'legpress');
   assert.deepEqual(coreOf(db.plan.p2, 'А').map(x => x.id), ['deadbug'], 'следующий этап начинает с другого типа');
-  assert.equal(db.v, 3);
+  assert.equal(db.v, DB_V);
   const mine = normalizeDB({...emptyDB(), v: 3, plan});
   assert.equal(coreOf(mine.plan.p1, 'А').length, 3, 'план v3 — как его сделал владелец');
 });

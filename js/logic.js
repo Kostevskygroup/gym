@@ -96,7 +96,7 @@ const kg = (w, r) => `${w} кг × ${r}`;
 // Боль: худшее значение среди отслеживаемых суставов, которые нагружает упражнение.
 // opts.load — нагрузка упражнения {сустав: 1|2}; opts.pains — последняя боль по суставам {сустав: 0..10}.
 // Старый вариант (только колени): opts.knee + opts.kneeLast.
-function worstPain(o, L) {
+export function worstPain(o, L) {
   const load = o.load || (o.knee ? {knee: 1} : {}), pains = o.pains || (o.kneeLast !== undefined || o.knee ? {knee: o.kneeLast ?? null} : {});
   let worst = null, joint = null;
   Object.keys(pains).forEach(j => {

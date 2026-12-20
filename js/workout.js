@@ -3,6 +3,8 @@ import {state, draft, patchDraft, setDB, dropDraft} from './store.js';
 import * as P from './program.js';
 import * as L from './logic.js';
 import {stats, checkAch} from './stats.js';
+import * as C from './cycle.js';
+import {EQUIP} from './data/equipment.js';
 
 export const STALE_MS = 3 * 3600e3;
 export const MAX_DUR_MIN = 300;
@@ -15,15 +17,40 @@ export function activeKey() {const ks = liveKeys(); return ks.includes(curKey())
 export const isStale = (c, now = Date.now()) => !!c.last && now - c.last > STALE_MS;
 export const splitKey = k => {const i = k.indexOf('|'); return [k.slice(0, i), k.slice(i + 1)];};
 
-export function itemsFor(k) {const [ph, wo] = splitKey(k); return P.itemsOf(state.db, ph, wo, draft(k).swap);}
+// Программа по неделям: {ph, n — какой раз делаем этот день} или null — тогда всё считается по-старому.
+export function cycleOf(k) {
+  const [phase, wo] = splitKey(k), ph = P.phaseOf(state.db, phase);
+  return C.inCycle(ph, wo) ? {ph, wo, n: C.timesDone(state.db.sessions, phase, ph, wo)} : null;
+}
+export function itemsFor(k) {
+  const [ph, wo] = splitKey(k), items = P.itemsOf(state.db, ph, wo, draft(k).swap), cy = cycleOf(k);
+  return cy ? items.map(it => C.forTime(it, cy.n)) : items;
+}
 
 export function optsFor(k, it, now = new Date()) {
   const [ph] = splitKey(k), e = P.exOf(state.db, it.id);
   const exOf = id => P.exOf(state.db, id), pains = Object.fromEntries(tracked().map(j => [j, L.painLast(state.db.sessions, exOf, j)]));
   return {sessions: state.db.sessions, id: it.id, t: e.t, sets: it.s, reps: it.r, step: P.stepOf(state.db, it.id), phase: ph, now, load: L.exLoad(e), pains};
 }
-export const aimFor = (k, it) => L.aim(optsFor(k, it));
-export const rowsFor = (k, it) => draft(k).ex[it.id] || L.defaults(optsFor(k, it));
+// Шаг прибавки: свой (из «Заметки») → из программы → по тренажёру. У замены шаг — её собственный.
+export function stepFor(it) {
+  const own = (state.db.exs || {})[it.id]?.step;
+  return own || (!it.orig && !it.from && it.st) || P.stepOf(state.db, it.id);
+}
+function cycleOpts(k, it, cy) {
+  const o = optsFor(k, it), img = P.exOf(state.db, it.id).img;
+  return {...o, item: it, n: cy.n, plan: P.planOf(state.db), light: !!cy.ph.light, step: stepFor(it), min: EQUIP[img]?.min || 0, zero: img === 'smith' ? 'пустой гриф' : 'без веса'};
+}
+export function aimFor(k, it) {
+  const cy = cycleOf(k);
+  return cy ? C.cycleAim(cycleOpts(k, it, cy)) : L.aim(optsFor(k, it));
+}
+export function rowsFor(k, it) {
+  const mine = draft(k).ex[it.id], cy = mine ? null : cycleOf(k);
+  return mine || (cy ? C.cycleRows(cycleOpts(k, it, cy)) : L.defaults(optsFor(k, it)));
+}
+// Веса разные по подходам (жим ногами: широко/узко/одной) — вес подхода не переносим на следующие.
+const perSet = it => !it.orig && !it.from && C.isPerSet(it);
 
 export function progressOf(k) {
   const c = draft(k);
@@ -49,7 +76,7 @@ export function markSet(k, it, idx, done, now = Date.now()) {
   const next = rows.map((r, j) => {
     if (j === idx) return done ? {...r, done: true, t: now} : {...r, done: false};
     // вес переносим только в подходы, которые ещё не трогали руками
-    if (done && j > idx && !r.done && !r.edA && P.exOf(state.db, it.id).t === 'w') return {...r, a: x.a};
+    if (done && j > idx && !r.done && !r.edA && !perSet(it) && P.exOf(state.db, it.id).t === 'w') return {...r, a: x.a};
     return r;
   });
   patchDraft(k, c => ({...c, start: c.start && hasDone(c) ? c.start : done ? now : c.start, last: done ? now : c.last, ex: {...c.ex, [it.id]: next}}));
@@ -59,7 +86,7 @@ export function markSet(k, it, idx, done, now = Date.now()) {
 export function editField(k, it, idx, f, v) {
   const rows = rowsFor(k, it);
   // вес сразу повторяем в следующих подходах, которые ещё не отмечены и не правились руками
-  const follow = (r, j) => f === 'a' && j > idx && !r.done && !r.edA;
+  const follow = (r, j) => f === 'a' && !perSet(it) && j > idx && !r.done && !r.edA;
   const next = rows.map((r, j) => j === idx ? {...r, [f]: v, [f === 'a' ? 'edA' : 'edB']: true} : follow(r, j) ? {...r, a: v} : r);
   setRows(k, it.id, next);
 }
@@ -156,6 +183,7 @@ export function circuitNext(k, it) {
 export function restFor(it, phase) {
   const e = P.exOf(state.db, it.id);
   if (e.g === 'cardio' || it.ss) return 0;
+  if (it.rest) return it.rest;
   if (it.blk === 'core' || e.g === 'core') return 60;
   if (e.t === 't') return 60;
   if (phase === 'p1') return 75;

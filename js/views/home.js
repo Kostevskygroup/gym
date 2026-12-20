@@ -16,7 +16,9 @@ import {openInstall, installRow} from './install.js';
 import * as SY from '../sync.js';
 import {openRoadmap} from './roadmap.js';
 import {monthDeltas, deltaTxt} from '../journey.js';
+import {isCycle, position} from '../cycle.js';
 
+const weeksTxt = (a, b) => a === b ? 'неделя ' + a : 'недели ' + a + '–' + b;
 const greet = () => {const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';};
 function ringSvg(p) {const c = 2 * Math.PI * 42; return `<svg viewBox="0 0 104 104"><circle class="trk" cx="52" cy="52" r="42" fill="none" stroke-width="10"/><circle class="arc" cx="52" cy="52" r="42" fill="none" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-to="${c * (1 - Math.min(1, p))}" style="transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)"/></svg>`;}
 function spark(arr) {
@@ -35,7 +37,7 @@ function warnings() {
 // Владелец зовёт людей прямо с главного экрана — не через три уровня настроек.
 const inviteRow = () => SY.account()?.admin ? `<button class="backup" id="goinvite"><span class="bi inv">${ICON.invite}</span><span class="t"><b>Пригласить в «Мой зал»</b><small>Код на 7 дней, один раз · откроется «Поделиться»</small></span>${ICON.chev}</button>` : '';
 // До первой тренировки нули (0 тренировок, 0/3, пустая шкала) ничего не говорят — вместо них: что за этап и как это работает.
-const freshHero = (db, ph, a, b, T) => `<div class="sec"><b>Твоя программа</b></div><div class="card hero fresh"><div class="l"><span class="eyebrow">Этап ${db.phase.slice(1)} · ${b ? 'недели ' + a + '–' + b : 'с недели ' + a}</span><b class="ht">${esc(ph.label)}</b>
+const freshHero = (db, ph, a, b, T) => `<div class="sec"><b>Твоя программа</b></div><div class="card hero fresh"><div class="l"><span class="eyebrow">Этап ${db.phase.slice(1)} · ${b ? weeksTxt(a, b) : 'с недели ' + a}</span><b class="ht">${esc(ph.label)}</b>
     <div class="bl"><span>${T} ${plural(T, 'тренировка', 'тренировки', 'тренировок')} в неделю</span><span>первая впереди</span></div></div>
   <span class="eyebrow how">Как это работает</span><ol class="steps">
     <li>Нажми «Начать тренировку» — откроется список упражнений с фото тренажёров.</li>
@@ -48,10 +50,12 @@ export function renderHome(go) {
   document.body.classList.toggle('onb', onb);
   if (onb) {$('#v-home').innerHTML = warnings() + welcomeHtml(); bindWelcome(go); return;}
   const st = stats(db), S = db.sessions, now = new Date();
-  const wk = L.planWeek(S, now), rp = L.recPhase(wk), [a, b] = L.RANGE[db.phase], ph = P.phaseOf(db, db.phase), T = L.target(db.phase);
-  const pct = S.length ? (b ? Math.min(1, Math.max(0, (wk - a + 1) / (b - a + 1))) : 1) : 0;
+  const ph = P.phaseOf(db, db.phase), cy = isCycle(ph) ? position(S, db.phase, ph) : null, T = P.perWeek(db, db.phase);
+  const wk = cy ? cy.week : L.planWeek(S, now), [a, b] = cy ? [cy.from, cy.to] : L.RANGE[db.phase];
+  const rp = cy ? (cy.finished && P.PHASES[P.PHASES.indexOf(db.phase) + 1]) || db.phase : L.recPhase(wk);
+  const pct = cy ? cy.done / cy.total : S.length ? (b ? Math.min(1, Math.max(0, (wk - a + 1) / (b - a + 1))) : 1) : 0;
   const thisW = S.filter(s => L.weekKey(s.date) === L.weekKey(now)).length;
-  const keys = P.woKeys(db, db.phase), nw = L.nextWo(S, db.phase, keys), items = P.itemsOf(db, db.phase, nw), ak = WK.activeKey();
+  const keys = P.woKeys(db, db.phase), nw = cy ? cy.wo : L.nextWo(S, db.phase, keys), items = P.itemsOf(db, db.phase, nw), ak = WK.activeKey();
   const gap = L.gapDays(S, now), due = backupDue(db, now);
   const day = now.toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'});
   const streak = st.streak >= 2 ? `${ICON.flame}${st.streak} ${plural(st.streak, 'неделя', 'недели', 'недель')} подряд` : `${S.length} ${plural(S.length, 'тренировка', 'тренировки', 'тренировок')}`;
@@ -59,7 +63,7 @@ export function renderHome(go) {
   let h = warnings() + `<div class="pt has-av"><small>${greet()}${who} · ${day}</small><h1>${S.length ? 'Неделя ' + wk : 'Первая неделя'}</h1>${avatarHtml()}</div>`;
   if (S.length) h += `<div class="card hero tap" id="goroad" role="button" tabindex="0" aria-label="Карта программы"><div class="l"><span class="eyebrow">Этап ${db.phase.slice(1)} из 3 · карта ›</span><b class="ht">${esc(ph.label)}</b>
     <div class="bar${b ? ' wk' : ''}"${b ? ` style="--n:${b - a + 1}"` : ''}><i style="width:${pct * 100}%"></i></div>
-    <div class="bl"><span>${b ? 'недели ' + a + '–' + b : 'с недели ' + a}</span><span>${streak}</span></div></div>
+    <div class="bl"><span>${b ? weeksTxt(a, b) : 'с недели ' + a}</span><span>${streak}</span></div></div>
   <div class="ringw"><div class="ring${thisW >= T ? ' full' : ''}">${ringSvg(thisW / T)}<div class="c"><b class="n">${thisW}/${T}</b></div></div><small>за неделю</small></div></div>`;
   // идёт та же тренировка, что и «следующая» — одно действие «Продолжить» в баннере, карточку «Следующая» не дублируем
   const liveIsNext = !!ak && ak === WK.keyOf(db.phase, nw);
@@ -70,9 +74,9 @@ export function renderHome(go) {
   }
   if (S.length) h += installRow();
   if (gap !== null && gap > 14) h += `<div class="switch"><b>С возвращением! Перерыв ${gap} ${plural(gap, 'день', 'дня', 'дней')}</b>Первые тренировки веса будут на 10–20% легче — это нормально, сила вернётся быстро.</div>`;
-  else if (S.length && rp > db.phase) h += `<div class="switch"><b>Пора на этап ${rp.slice(1)} — «${esc(P.phaseOf(db, rp).label)}»</b>Ты на неделе ${wk}. Дальше больше подходов и новые упражнения.<button class="btn" id="gophase">Перейти на этап ${rp.slice(1)}</button></div>`;
+  else if (S.length && rp > db.phase) h += `<div class="switch"><b>Пора на этап ${rp.slice(1)} — «${esc(P.phaseOf(db, rp).label)}»</b>${cy ? esc(P.phaseOf(db, rp).hint) : `Ты на неделе ${wk}. Дальше больше подходов и новые упражнения.`}<button class="btn" id="gophase">Перейти на этап ${rp.slice(1)}</button></div>`;
   const heroEx = (items.find(x => hasPhoto(P.exOf(db, x.id).img) && P.exOf(db, x.id).g !== 'cardio') || items[0]);
-  const est = Math.round(items.reduce((s, x) => s + (P.exOf(db, x.id).t === 'c' ? +x.r || 10 : x.s * 2.5), 0) / 5) * 5;
+  const est = ph.min?.[nw] || Math.round(items.reduce((s, x) => s + (P.exOf(db, x.id).t === 'c' ? +x.r || 10 : x.s * 2.5), 0) / 5) * 5;
   if (!liveIsNext) h += `<div class="sec"><b>${S.length ? 'Следующая' : 'Первая тренировка'}</b></div>
   <div class="nextc">${heroEx && hasPhoto(P.exOf(db, heroEx.id).img) ? `<img src="img/${P.exOf(db, heroEx.id).img}.jpg" alt="">` : ''}<div class="k"><span>${items.length} ${plural(items.length, 'упражнение', 'упражнения', 'упражнений')}</span><span>≈ ${est} мин</span></div><h3>Тренировка ${esc(nw)}</h3><div class="chips">${chips(db, items)}</div><button class="btn" id="gonow">Начать тренировку</button></div>`;
   // до первой тренировки главное — кнопка «Начать»: карточка этапа с подсказкой и установка идут под ней

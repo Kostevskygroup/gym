@@ -7,6 +7,7 @@ import * as WK from '../workout.js';
 import {esc, fmtD, fmtN} from '../format.js';
 import {EQUIP, hasPhoto} from '../data/equipment.js';
 import {GUIDE, PHOTO_W, PHOTO_H, guideFor} from '../data/guides.js';
+import {FACTS} from '../data/facts.js';
 import {moveHtml} from '../anim/player.js';
 
 const PIN_R = 24;
@@ -25,9 +26,10 @@ function guideSvg(id, e) {
 const ytUrl = e => 'https://www.youtube.com/results?search_query=' + encodeURIComponent((e.yt || e.n.replace(/ — .*$/, '')) + ' техника выполнения');
 
 export function openTech(id) {
-  const e = P.exOf(state.db, id), note = P.noteOf(state.db, id), eq = EQUIP[e.img];
+  const e = P.exOf(state.db, id), note = P.noteOf(state.db, id), eq = EQUIP[e.img], fact = FACTS[id] || {};
   const mv = moveHtml(id, e);
   const html = `${sheetHead(esc(e.n), 'Техника', eq ? esc(eq.n) : '')}<div class="sc">
+  <dl class="facts">${P.GROUPS[e.g] ? `<div><dt>Что работает</dt><dd>${esc(P.GROUPS[e.g])}${fact.also ? `<small>помогают: ${esc(fact.also)}</small>` : ''}</dd></div>` : ''}${eq ? `<div><dt>Что нужно</dt><dd>${esc(fact.kit || eq.n)}</dd></div>` : ''}</dl>
   ${mv ? `<div class="tb2"><h4>Как делать — картинками</h4>${mv}</div>` : ''}
   ${guideSvg(id, e) ? `<div class="tb2"><h4>Настройка на твоём тренажёре</h4>${guideSvg(id, e)}</div>` : ''}
   ${e.setup ? `<div class="tb2"><p>${esc(e.setup)}</p></div>` : ''}
@@ -47,10 +49,13 @@ export function openSwap(k, it, done) {
   const db = state.db, slot = it.orig || it.id, inWo = WK.itemsFor(k).map(x => x.id), exOf = id => P.exOf(db, id);
   const alts = L.alternatives(slot, P.allEx(db), inWo.filter(x => x !== slot)), joints = WK.tracked();
   const cur = exOf(it.id), ranked = L.rankAlts(alts.filter(x => x !== it.id && x !== it.orig), exOf, id => !!L.lastFor(db.sessions, id), joints);
-  const list = it.orig && it.orig !== it.id ? [it.orig, ...ranked] : ranked;
+  // замена из программы — сразу после «по плану», даже если она на другую группу мышц
+  const doc = [it.from, it.alt].filter(id => id && id !== it.id && id !== it.orig && !inWo.includes(id) && P.allEx(db)[id]);
+  const rest = ranked.filter(id => !doc.includes(id)), head = it.orig && it.orig !== it.id ? [it.orig] : [];
+  const list = [...head, ...doc, ...rest];
   const row = id => {
     const e = exOf(id), Ls = L.lastFor(db.sessions, id), lt = L.loadTxt(e);
-    return `<button class="alt" data-to="${esc(id)}">${hasPhoto(e.img) ? `<img src="img/${e.img}.jpg" alt="">` : '<span class="noph"></span>'}<span class="t">${e.g === 'core' && P.ROLE[e.cr] ? `<small class="role">${P.ROLE[e.cr]}</small>` : ''}<b>${esc(e.n)}${id === it.orig ? '<span class="tag">по плану</span>' : ''}</b><small>${esc(EQUIP[e.img]?.n || '')}${lt ? ' · ' + lt : ''}</small><small class="n">${Ls ? 'было ' + esc(Ls.e.map(x => e.t === 'w' ? fmtN(x.a) + '×' + x.b : x.b).join(', ')) + ' · ' + fmtD(Ls.date) : 'ещё не было'}</small></span>${ICON.chev}</button>`;
+    return `<button class="alt" data-to="${esc(id)}">${hasPhoto(e.img) ? `<img src="img/${e.img}.jpg" alt="">` : '<span class="noph"></span>'}<span class="t">${e.g === 'core' && P.ROLE[e.cr] ? `<small class="role">${P.ROLE[e.cr]}</small>` : ''}<b>${esc(e.n)}${id === it.orig ? '<span class="tag">по плану</span>' : doc.includes(id) ? '<span class="tag">замена из программы</span>' : ''}</b><small>${esc(EQUIP[e.img]?.n || '')}${lt ? ' · ' + lt : ''}</small><small class="n">${Ls ? 'было ' + esc(Ls.e.map(x => e.t === 'w' ? fmtN(x.a) + '×' + x.b : x.b).join(', ')) + ' · ' + fmtD(Ls.date) : 'ещё не было'}</small></span>${ICON.chev}</button>`;
   };
   openSheet(`${sheetHead(esc(cur.n), 'Замена')}<div class="sc">
     <p class="hint2">Тренажёр занят? Замена — на ту же группу мышц, только на оборудовании твоего зала.</p>

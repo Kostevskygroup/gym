@@ -2,7 +2,7 @@
 import {SYNC_URL} from './sync-config.js';
 import {deriveAccount, importKey, seal, open} from './sync-crypto.js';
 import {state, setDB, activeProfile} from './store.js';
-import {normalizeDB, syncMerge} from './backup.js';
+import {normalizeDB, readRemote, syncMerge} from './backup.js';
 import {allPhotos, importPhotos} from './photos.js';
 import {cleanInvite} from './format.js';
 
@@ -109,7 +109,7 @@ export function syncNow() {
       for (let i = 0; i < MAX_TRIES; i++) {
         const rv = remote.data.version || 0;
         if (remote.data.box) {
-          const theirs = normalizeDB(await open(remote.data.box, k)), merged = syncMerge(state.db, theirs);
+          const theirs = readRemote(await open(remote.data.box, k), state.db), merged = syncMerge(state.db, theirs);
           if (!same(merged, state.db)) {setDB(merged); try {dispatchEvent(new Event('gym:remote'));} catch (e) {}}
           if (same(theirs, state.db)) {save({version: rv, at: new Date().toISOString(), err: null}); break;}
         }

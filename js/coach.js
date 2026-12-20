@@ -1,8 +1,9 @@
 // «Тренер»: рекомендации по истории тренировок, коленям и весу тела. Без DOM.
 // Каждая рекомендация: {kind, key, level: warn|info|good, title, text, ex?, action?}.
 import {DAY, r1, plural} from './format.js';
-import {e1rm, painAvg, exLoad, streak, target, weekKey, alternatives} from './logic.js';
+import {e1rm, painAvg, exLoad, streak, weekKey, alternatives} from './logic.js';
 import * as P from './program.js';
+import {isCycle} from './cycle.js';
 
 const HIDE_DAYS = 14, MAX_SHOWN = 4;
 const byDate = (a, b) => new Date(a.date) - new Date(b.date);
@@ -19,6 +20,7 @@ function bestAlt(db, id, ph, needLowerKnee) {
 }
 
 function plateaus(db, now) {
+  if (isCycle(P.phaseOf(db, db.phase))) return []; // вес по неделям задан планом, застой разбирает cycle.js
   const out = [], seen = new Set();
   phaseItems(db, db.phase).forEach(({id}) => {
     if (seen.has(id) || P.exOf(db, id).t !== 'w') return;
@@ -92,7 +94,7 @@ function repeatedSwaps(db) {
 }
 
 function consistency(db, now) {
-  const out = [], T = target(db.phase), n = streak(db.sessions, now, T - 1);
+  const out = [], T = P.perWeek(db, db.phase), n = streak(db.sessions, now, P.streakNeed(db));
   if (n >= 3) out.push({kind: 'streak', key: 'streak:' + n, level: 'good', title: `${n} ${plural(n, 'неделя', 'недели', 'недель')} подряд по плану`, text: 'Регулярность — главное, что даёт результат. Так держать!'});
   const wk = weekKey(now), done = db.sessions.filter(s => weekKey(s.date) === wk).length;
   const left = 7 - ((new Date(now).getDay() + 6) % 7);

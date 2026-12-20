@@ -13,7 +13,7 @@ const onBack = (hx, ang, dir, d, off = 0) => {
 
 // Скамья в профиль: сиденье по одну сторону шарнира, спинка (ang° от горизонта) — по другую.
 // Рама как на фото: стойка под сиденьем, балка к задней опоре, опоры-трубы на полу, упор спинки.
-function bench(hx, ang = 0, dir = -1, z = 3) {
+export function bench(hx, ang = 0, dir = -1, z = 3) {
   const seat = 34, len = 84, sx = dir < 0 ? hx + 2 : hx - 2 - seat, fx = sx + seat / 2, rx = hx + dir * (len - 12);
   const prop = ang ? onBack(hx, ang, dir, len * 0.5, -9) : [rx, BY + 8];
   return [
@@ -36,7 +36,7 @@ const frontF = (cx, top) => [
 // Гантели: диск — хват сверху/снизу (ось к зрителю); dbL — нейтральный хват в профиль (ось поперёк взгляда);
 // dbV — гантель вертикально, ладони под верхним блином.
 const db = (at = 'hn', z = 8) => ({k: 'db', at, z});
-const DBS = [db('hn2', 2), db('hn', 8)];
+export const DBS = [db('hn2', 2), db('hn', 8)];
 const dbL = (at = 'hn', z = 8) => ({k: 'bar', a: {p: at, d: [-1, 0]}, b: {p: at, d: [1, 0]}, ext: 9, pr: 8, z});
 const DBL = [dbL('hn2', 2), dbL('hn', 8)];
 const dbV = (at = 'hn', z = 8) => [
@@ -52,7 +52,7 @@ const SUP = {at: [176, BY - 14], t: 270, hd: 0, ik: {l: [228, ANKLE_Y]}, l: [0, 
 const GRIP = [80, 172];
 
 // ---- спинка 30° (жим на наклонной) ----
-const INC_HX = 150, INC = onBack(INC_HX, 30, -1, 4, 14);
+export const INC_HX = 150, INC = onBack(INC_HX, 30, -1, 4, 14);
 // ---- спинка 55° (бицепс на наклонной) ----
 const CRL_HX = 150, CRL = onBack(CRL_HX, 55, -1, 9.7, 14);
 // ---- лёжа грудью на спинке 40° (лицом вправо): плечи у верхнего края ----

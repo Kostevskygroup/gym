@@ -1,48 +1,39 @@
 // Готовые программы, которые можно выдать человеку при приглашении или выбрать в анкете.
 // Только упражнения зала (тест tests/templates.test.js). Пресс — одно упражнение в конце дня (blk:'core').
-// Отдых считает приложение; особые паузы, суперсеты и «на каждую ногу» — в заметке n.
-
-const day = items => items.map(([id, s, r, n = '', x = {}]) => ({id, s, r, n, ...x}));
-
-// Программа Ксюши (от тренера, адаптирована к залу): «бабочка» и обратная — на Pec Fly; румынская в разножке —
-// с гантелями; «кувшины» — наружная ротация на блоке (уточнить у тренера).
-const KS = {
-  'Ноги и ягодицы': day([
-    ['kickstandrdl', 3, '12', 'С гантелями вместо штанги · на каждую ногу · отдых 1–2 мин'],
-    ['smith_squat', 3, '12', 'Отдых 2 мин · глубина — комфортная'],
-    ['dbbulgarian', 3, '12', 'На каждую ногу · между ногами 1 мин, между подходами 2,5 мин · можно без гантелей'],
-    ['legpress', 3, '12', 'Отдых 2 мин · таз и поясница прижаты'],
-    ['plank', 3, '20–40', 'Отдых 45–60 с', {blk: 'core'}],
-  ]),
-  'Спина и плечи': day([
-    ['lat', 3, '12', 'Широкий хват · отдых 1 мин'],
-    ['row', 3, '12', 'Узкий нейтральный хват · отдых 1 мин'],
-    ['pecfly', 3, '12', 'Суперсет 1: сразу обратная «бабочка»', {ss: 1}],
-    ['pecfly_rev', 3, '12', 'Суперсет 1: после пары отдых 2 мин · рычаги назад'],
-    ['lateral', 3, '12', 'Суперсет 2: сразу «кувшины»', {ss: 1}],
-    ['cable_ext_rotation', 3, '12', 'Суперсет 2 («кувшины», уточнить технику) · после пары отдых 2 мин'],
-    ['seated_knee_raise', 3, '12–15', 'Отдых 60 с · подкручивай таз', {blk: 'core'}],
-  ]),
-  'Ягодицы и бёдра': day([
-    ['rdl', 3, '12', 'Отдых 2 мин'],
-    ['hipthrust', 3, '12', 'Мягкая накладка на гриф · отдых 2 мин'],
-    ['kickback', 3, '12', 'На каждую ногу · манжета на голень · отдых 60–90 с'],
-    ['abduct', 3, '12', 'На каждую ногу · в последнем подходе 5 задержек по 10 с вверху'],
-    ['pallof', 3, '10–12', 'На каждую сторону · отдых 60 с', {blk: 'core'}],
-  ]),
-};
-const KS_HINT = 'Пн — Ноги и ягодицы, Ср — Спина и плечи, Пт — Ягодицы и бёдра. Перед тренировкой суставная разминка 5–7 мин. Кардио по желанию 10–20 мин после силовой. Последние повторы — тяжело, но с чистой техникой.';
-const copy = () => JSON.parse(JSON.stringify(KS));
+import {KSENIA} from './ksenia.js';
 
 export const TEMPLATES = {
-  ksenia: {
-    n: 'Программа Ксюши · 3 дня',
-    plan: {
-      p1: {label: 'Программа Ксюши', sub: 'нед. 1–3', hint: KS_HINT, w: copy()},
-      p2: {label: 'Основа', sub: 'нед. 4–10', hint: 'Те же упражнения — вес и повторы растут по подсказкам. ' + KS_HINT, w: copy()},
-      p3: {label: 'Прогресс', sub: 'нед. 11+', hint: 'Те же упражнения — вес и повторы растут по подсказкам. ' + KS_HINT, w: copy()},
-    },
-  },
+  ksenia: {n: 'Программа Ксении · 6 недель', plan: KSENIA},
 };
 
-export const templatePlan = key => TEMPLATES[key] ? JSON.parse(JSON.stringify(TEMPLATES[key].plan)) : null;
+// from — с какого момента считать недели (если программу начали заново, старые тренировки не считаются).
+export function templatePlan(key, from = null) {
+  if (!Object.prototype.hasOwnProperty.call(TEMPLATES, key)) return null;
+  const plan = structuredClone(TEMPLATES[key].plan);
+  return from ? Object.fromEntries(Object.entries(plan).map(([ph, p]) => [ph, p.wk ? {...p, from} : p])) : plan;
+}
+
+// Прежняя «Программа Ксюши · 3 дня» (до 2026-12-20) хранится на телефоне копией — узнаём её по названию этапа и дням.
+const OLD_LABEL = 'Программа Ксюши', OLD_DAYS = ['Ноги и ягодицы', 'Спина и плечи', 'Ягодицы и бёдра'];
+export const isOldKsenia = plan => !!plan && plan.p1.label === OLD_LABEL && OLD_DAYS.some(d => plan.p1.w[d]);
+
+// Веса по неделям, замена и отдых из шаблона; свои подходы и повторы остаются (свои повторы отменяют рост по плану).
+function withWeights(tpl, x) {
+  if (!tpl) return x;
+  const {rp, ...rest} = tpl;
+  return {...rest, ...(rp && x.r === tpl.r ? {rp} : {}), ...x};
+}
+
+// Вернуть номера недель и веса программе, у которой их стёрла старая версия приложения (узнаём по названиям этапов и дням).
+export function withCycle(plan) {
+  if (!plan) return plan;
+  const same = t => Object.entries(t.plan).every(([ph, p]) => plan[ph] && plan[ph].label === p.label && Object.keys(p.w).every(wo => plan[ph].w[wo]));
+  const t = Object.values(TEMPLATES).find(same);
+  if (!t) return plan;
+  return Object.fromEntries(Object.entries(plan).map(([ph, p]) => {
+    if (p.wk) return [ph, p];
+    const {w, ...meta} = structuredClone(t.plan[ph]);
+    const days = Object.entries(p.w).map(([wo, items]) => [wo, items.map(x => withWeights((w[wo] || []).find(y => y.id === x.id), x))]);
+    return [ph, {...meta, ...p, w: Object.fromEntries(days)}];
+  }));
+}

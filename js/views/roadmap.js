@@ -2,10 +2,10 @@
 import {openSheet, sheetHead} from '../ui.js';
 import {state} from '../store.js';
 import * as P from '../program.js';
-import {roadmap} from '../journey.js';
+import {roadmap, cycleRoadmap} from '../journey.js';
 import {esc, plural} from '../format.js';
 
-const weeksTxt = ([a, b]) => b ? `недели ${a}–${b}` : `с недели ${a}`;
+const weeksTxt = ([a, b]) => a === b ? `неделя ${a}` : b ? `недели ${a}–${b}` : `с недели ${a}`;
 const STATUS = {done: 'пройден', now: 'сейчас', next: 'впереди'};
 
 // Неделя этапа: кружки по числу тренировок в неделю, закрашены сделанные.
@@ -21,7 +21,7 @@ function nextTxt(db, r) {
 }
 
 export function openRoadmap() {
-  const db = state.db, r = roadmap(db.sessions, db.phase);
+  const db = state.db, cy = cycleRoadmap(db.sessions, db.phase, P.planOf(db)), r = cy || roadmap(db.sessions, db.phase);
   const stage = s => {
     const ph = P.phaseOf(db, s.key), n = s.key.slice(1);
     return `<li class="rs ${s.status}"><span class="rn">${s.status === 'done' ? '✓' : n}</span><div class="rt">
@@ -30,7 +30,7 @@ export function openRoadmap() {
       ${ph.hint ? `<p>${esc(ph.hint)}</p>` : ''}
       ${s.status === 'now' ? `<div class="rws">${r.weeks.map(weekCell).join('')}</div>` : ''}</div></li>`;
   };
-  openSheet(`${sheetHead('Карта программы', `Неделя ${r.week}`, 'От лёгкого входа к росту силы — по шагам')}<div class="sc">
+  openSheet(`${sheetHead('Карта программы', `Неделя ${r.week}`, cy ? 'Недели считаются по тренировкам: пропущенная не теряется' : 'От лёгкого входа к росту силы — по шагам')}<div class="sc">
     <ol class="road">${r.stages.map(stage).join('')}</ol>
     <div class="tb2"><p>${nextTxt(db, r)}</p></div></div>`);
 }

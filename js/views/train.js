@@ -11,6 +11,8 @@ import {openTech, openSwap, openNote} from './sheets.js';
 import {finish, saveStale} from './finish.js';
 import {EQUIP, hasPhoto} from '../data/equipment.js';
 import {ownCover} from './covers.js';
+import {cyclePlanHtml, docAltHtml} from './cycle-card.js';
+import {cycleWarm, weekAt} from '../cycle.js';
 
 const UNIT_S = {w: 'повт', r: 'повт', t: 'сек', c: 'мин'};
 // Сколько повторов оставлять в запасе на этапе — для подсказки «Первый раз».
@@ -24,9 +26,9 @@ const slotOf = it => it.orig || it.id;
 export function renderTrain() {
   const db = state.db, ph = P.phaseOf(db, db.phase), keys = P.woKeys(db, db.phase);
   if (!ph.w[db.wo]) updDB(d => ({...d, wo: keys[0]}));
-  const k = WK.curKey(), c = draft(k), items = WK.itemsFor(k), live = WK.activeKey();
+  const k = WK.curKey(), c = draft(k), items = WK.itemsFor(k), live = WK.activeKey(), cy = WK.cycleOf(k);
   open = {};
-  let h = `<div class="pt"><button class="ptb" id="phbtn" aria-haspopup="dialog">Этап ${db.phase.slice(1)} · ${esc(ph.label)}${ICON.down}</button><h1>Тренировка ${esc(db.wo)}</h1></div>`;
+  let h = `<div class="pt"><button class="ptb" id="phbtn" aria-haspopup="dialog">Этап ${db.phase.slice(1)} · ${esc(ph.label)}${cy ? ` · неделя ${weekAt(cy.ph, cy.wo, cy.n)}` : ''}${ICON.down}</button><h1>Тренировка ${esc(db.wo)}</h1></div>`;
   if (c.start && WK.isStale(c)) h += `<div class="switch"><b>Тренировка от ${fmtD(c.last)} не завершена</b>Сохрани её той датой — или начни заново.<div class="g2" style="margin-top:12px"><button class="btn" id="t-stsave">Сохранить</button><button class="btn s2" id="t-stdrop">Начать заново</button></div></div>`;
   h += `<div class="wosr"><div class="wos" id="wos">${keys.map(w => `<button class="${w === db.wo ? 'on' : ''}" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>
     <button class="iconbtn" id="goplan" aria-label="Программа">${ICON.list}</button></div>
@@ -101,7 +103,7 @@ export function updDot() {$('#livedot').classList.toggle('lv', !!WK.activeKey())
 
 function updSession() {
   const k = WK.curKey(), c = draft(k), {done, total} = WK.progressOf(k), items = WK.itemsFor(k), sk = c.skip, cur = curItem(k);
-  const est = Math.round(items.reduce((a, it) => a + (P.exOf(state.db, it.id).t === 'c' ? +it.r || 10 : it.s * 2.5), 0) / 5) * 5;
+  const est = P.phaseOf(state.db, state.db.phase).min?.[state.db.wo] || Math.round(items.reduce((a, it) => a + (P.exOf(state.db, it.id).t === 'c' ? +it.r || 10 : it.s * 2.5), 0) / 5) * 5;
   const segs = items.map(it => {
     const rows = WK.rowsFor(k, it), f = sk[it.id] ? 1 : rows.filter(x => x.done).length / (rows.length || 1);
     return `<i class="${cur && slotOf(cur) === slotOf(it) ? 'cur' : ''}" style="--f:${f.toFixed(3)}"></i>`;
@@ -138,7 +140,7 @@ function renderCard(it, justK) {
   el.className = 'ex' + (pic ? '' : ' noimg') + (all ? ' all' : '') + (skip ? ' skip' : '');
   let h = `${pic ? `<div class="exp"><img src="${pic}" alt="" loading="lazy"></div>` : ''}
   <div class="exh"><div class="no">${idxOf(slot) + 1} из ${WK.itemsFor(k).length}${isCore(it) ? ` · пресс${P.ROLE[e.cr] ? ': ' + esc(P.ROLE[e.cr].toLowerCase()) : ''}` : ''}</div>
-   <h3>${esc(e.n)}${e.knee && WK.kneeTracked() ? '<span class="kn" title="Упражнение нагружает колени">нагрузка на колени</span>' : ''}<span class="okb">✓ Готово</span></h3>
+   <h3><button class="exn" data-act="tech" aria-label="Описание: ${esc(e.n)}">${esc(e.n)}</button>${e.knee && WK.kneeTracked() ? '<span class="kn" title="Упражнение нагружает колени">нагрузка на колени</span>' : ''}<span class="okb">✓ Готово</span></h3>
    <div class="tg">${tlab}${best ? ' · рекорд ' + fmtN(best.a) + '×' + best.b : ''}</div>
    ${swpHtml(db, it)}</div>
   ${toolsHtml(skip)}`;
@@ -146,7 +148,9 @@ function renderCard(it, justK) {
   h += noteBtn(note);
   if (A) h += `<div class="aimrow ${A.up ? 'up' : A.down ? 'down' : ''}"><span>${A.up ? '↑ Пора добавить' : A.down ? '↓ Сегодня легче' : 'Цель'}</span><b class="n">${esc(ruDec(A.txt))}</b>${A.why ? `<small>${esc(A.why)}</small>` : ''}</div>`;
   else if (e.t === 'w') h += `<div class="aimrow first"><span>Первый раз</span><b>${firstTimeTxt(it.r, RIR_N[db.phase] || RIR_N.p2)}</b></div>`;
-  if (it.n) h += `<div class="note">${esc(it.n)}</div>`;
+  h += cyclePlanHtml(db, k, it) + docAltHtml(db, it);
+  const tips = [it.n, it.sp].filter(Boolean).join(' · ');
+  if (tips) h += `<div class="note">${esc(tips)}</div>`;
   const rm = ok >= 0 && rows[ok] && !rows[ok].done && rows.length > 1;
   h += `<div class="sets">${warmHtml(k, it, e, rows, Ls)}${setHead(e, Ls)}${rows.map((x, j) => rowTbl(e, x, j, j === ok && !x.done, j === justK, Ls)).join('')}
   ${setActs(e, rm, ok)}</div>`;
@@ -179,15 +183,20 @@ function setStr(t, e) {return e.map(x => t === 'w' ? `${fmtN(x.a)}×${x.b}` : `$
 const valStr = (e, x) => e.t === 'w' ? (x.a === '' ? `${x.b === '' ? '—' : x.b} повт` : `${fmtN(x.a)} кг × ${x.b === '' ? '—' : x.b}`) : `${x.b === '' ? '—' : x.b} ${e.t === 't' ? 'с' : e.t === 'c' ? 'мин' : 'повт'}`;
 const prevStr = (e, Ls, j) => {const p = Ls && (Ls.e[j] || null); return p ? (e.t === 'w' ? `${fmtN(p.a)}×${p.b}` : String(p.b)) : '';};
 
+// Разминка: в программе по неделям — один лёгкий подход первого упражнения, иначе по плану разминки.
+function warmSets(k, it, e, w) {
+  const step = WK.stepFor(it), min = EQUIP[e.img]?.min || 0, sk = draft(k).skip, items = WK.itemsFor(k).filter(x => !sk[x.id]);
+  if (WK.cycleOf(k)) return e.t === 'w' ? cycleWarm(it, !!items[0] && slotOf(items[0]) === slotOf(it), w, step, min) : [];
+  const plan = L.warmPlan(items, id => P.exOf(state.db, id));
+  return plan[it.id] ? L.warmups(w, step, plan[it.id] === 'full', min) : [];
+}
 function warmHtml(k, it, e, rows, Ls) {
-  const sk = draft(k).skip, plan = L.warmPlan(WK.itemsFor(k).filter(x => !sk[x.id]), id => P.exOf(state.db, id));
-  if (!plan[it.id]) return '';
-  const w = +(rows[0] && rows[0].a) || 0, sets = L.warmups(w, P.stepOf(state.db, it.id), plan[it.id] === 'full', EQUIP[e.img]?.min || 0);
+  const sets = warmSets(k, it, e, +(rows[0] && rows[0].a) || 0);
   if (!sets.length) return '';
   const done = draft(k).warm[it.id] || [];
   if (rows.some(x => x.done) && !done.some(Boolean)) return '';
   return `<div class="seth wuh"><span></span><span>Разминка</span><span></span></div>` + sets.map((s, j) => `<div class="set ${tblCls(e, Ls)} wu ${done[j] ? 'done' : ''}"><span class="si" aria-hidden="true"></span>
-    ${Ls ? '<span class="pv"></span>' : ''}<span class="wv n">${fmtN(s.a)}</span><span class="wv n">${s.b}</span>
+    ${Ls ? '<span class="pv"></span>' : ''}<span class="wv n">${s.a ? fmtN(s.a) : 'без веса'}</span><span class="wv n">${s.b}</span>
     <button class="ck" data-act="warm" data-w="${j}" aria-label="Разминка ${j + 1} ${done[j] ? 'выполнена' : 'отметить'}">${CK}</button></div>`).join('');
 }
 
@@ -258,7 +267,7 @@ function tapCheck(k, it, j, x, e) {
   lastTap = now;
   unlockAudio();
   if (!x.done) {
-    const noW = e.t === 'w' && (x.a === '' || +x.a <= 0), noB = x.b === '';
+    const noW = e.t === 'w' && (x.a === '' || (it.kg ? +x.a < 0 : +x.a <= 0)), noB = x.b === '';
     if (noW || noB) {toast(e.t !== 'w' ? 'Укажи значение' : noW && noB ? 'Укажи вес и повторы' : noW ? 'Укажи вес' : 'Укажи повторы'); return;}
     const Ls = L.lastFor(state.db.sessions, it.id), lw = Ls && e.t === 'w' ? Math.max(...Ls.e.map(r => +r.a || 0)) : null;
     const q = L.sanity(e.t, x, lw);
@@ -287,7 +296,7 @@ function tapCheck(k, it, j, x, e) {
     if (allDone && nxt) {toast('✓ ' + e.n + ' — готово', null, DONE_TOAST_MS, 'top'); goTo(nxt, 450);}
     else if (allDone) {dismissToast(); goFinish(450);}
     const label = allDone ? (nxt ? 'Далее: ' + P.exOf(state.db, nxt.id).n : 'Последнее упражнение позади') : `Далее: подход ${j + 2} · ${valStr(e, rows[j + 1] || x)}`;
-    if (rest) startRest(allDone ? Math.min(rest, 90) : rest, label); else stopRest();
+    if (rest) startRest(allDone && !it.rest ? Math.min(rest, 90) : rest, label); else stopRest();
   } else rerender(it);
 }
 

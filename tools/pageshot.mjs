@@ -12,7 +12,7 @@ const dir = mkdtempSync(join(tmpdir(), 'shot-'));
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--hide-scrollbars', '--user-data-dir=' + dir, 'about:blank'], {stdio: 'ignore'});
 try {
   let tabs, port;
-  for (let i = 0; i < 60 && !tabs; i++) {
+  for (let i = 0; i < 240 && !tabs; i++) {
     try {port = port || readFileSync(join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();} catch (e) {await sleep(250);}
   }
   if (!tabs) throw new Error('Chrome не запустился');

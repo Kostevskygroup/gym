@@ -16,7 +16,7 @@ const ok = (cond, msg) => {console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if (
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, '--no-first-run', '--user-data-dir=' + mkdtempSync(join(tmpdir(), 'e2e-')), 'about:blank'], {stdio: 'ignore'});
 try {
   let tabs;
-  for (let i = 0; i < 60; i++) {try {tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); break;} catch (e) {await sleep(250);}}
+  for (let i = 0; i < 240; i++) {try {tabs = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); break;} catch (e) {await sleep(250);}}
   const ws = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl);
   await new Promise(r => ws.onopen = r);
   let id = 0; const pend = new Map(), errors = [];
@@ -35,7 +35,10 @@ try {
   const W = ms => `await new Promise(r=>setTimeout(r,${ms}));`;
   await send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 2, mobile: true});
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
-  const open = async () => {await send('Page.navigate', {url: URL}); await sleep(1500); await ev(`window.confirm = () => true; return 1;`);};
+  const open = async () => {await send('Page.navigate', {url: URL}); await sleep(1500);
+    // На загруженной машине первый экран рисуется дольше — ждём его, а не фиксированное время.
+    for (let i = 0; i < 80 && !(await ev(`return !!document.querySelector('#welcome') || (document.querySelector('#v-home')?.innerHTML.length || 0) > 500 || !!document.querySelector('#list .ex') || !!document.querySelector('#crash.on')`)); i++) await sleep(250);
+    await ev(`window.confirm = () => true; return 1;`);};
 
   console.log('Первый запуск');
   await open();

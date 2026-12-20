@@ -65,7 +65,7 @@ export function openWizard(mode, after) {
       let plan;
       if (src === 'std') plan = null;
       else if (src.startsWith('copy:')) plan = copiedPlan(src.slice(5));
-      else if (src.startsWith('tpl:')) plan = templatePlan(src.slice(4));
+      else if (src.startsWith('tpl:')) plan = templatePlan(src.slice(4), new Date().toISOString());
       else plan = buildProgram(ans, allEx(state.db));
       try {
         if (mode === 'new') addProfile(nm, ans);

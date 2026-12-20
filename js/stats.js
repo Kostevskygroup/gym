@@ -1,7 +1,7 @@
 // Сводка по истории для экранов и достижений. Без DOM.
 import {DAY, r1} from './format.js';
-import {prMap, vol, totalVol, streak, target, kneeAvg, painAvg} from './logic.js';
-import {exOf as exOfDb} from './program.js';
+import {prMap, vol, totalVol, streak, kneeAvg, painAvg} from './logic.js';
+import {exOf as exOfDb, streakNeed} from './program.js';
 import {EQUIP, hasPhoto} from './data/equipment.js';
 
 export function stats(db, now = new Date()) {
@@ -13,7 +13,7 @@ export function stats(db, now = new Date()) {
     exOf, S, prs, allPRs, kgLost, waistLost,
     vol: s => vol(s, exOf),
     total: totalVol(S, exOf),
-    streak: streak(S, now, target(db.phase) - 1),
+    streak: streak(S, now, streakNeed(db)),
     last30: S.filter(s => +now - new Date(s.date) < 30 * DAY).length,
     knee: kneeAvg(S, exOf, 3),
     pains: Object.fromEntries((db.settings && Array.isArray(db.settings.pain) ? db.settings.pain : ['knee']).map(j => [j, painAvg(S, exOf, j, 3)])),

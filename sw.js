@@ -1,6 +1,6 @@
 // Офлайн-режим: всё приложение лежит в кэше и открывается без сети.
 // Файл собирается командой `npm run build` — не правь sw.js руками.
-const VERSION = 'a76e3f1c31b1';
+const VERSION = 'bfa89f0ddc0f';
 const CACHE = 'gym-' + VERSION;
 const ASSETS = [
  "./",
@@ -32,10 +32,14 @@ const ASSETS = [
  "js/backup.js",
  "js/builder.js",
  "js/coach.js",
+ "js/cycle.js",
  "js/data/equipment.js",
  "js/data/exercises.js",
+ "js/data/facts.js",
  "js/data/guides.js",
+ "js/data/ksenia.js",
  "js/data/library.js",
+ "js/data/library2.js",
  "js/data/meta.js",
  "js/data/moves.js",
  "js/data/moves/bench.js",
@@ -51,6 +55,7 @@ const ASSETS = [
  "js/data/moves/free.js",
  "js/data/moves/free2.js",
  "js/data/moves/kit.js",
+ "js/data/moves/ksenia.js",
  "js/data/moves/machines.js",
  "js/data/moves/machines2.js",
  "js/data/moves/smith.js",
@@ -74,6 +79,7 @@ const ASSETS = [
  "js/views/chart.js",
  "js/views/coach.js",
  "js/views/covers.js",
+ "js/views/cycle-card.js",
  "js/views/finish.js",
  "js/views/home.js",
  "js/views/install.js",

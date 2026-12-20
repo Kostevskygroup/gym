@@ -130,7 +130,7 @@ test('non-admins cannot create invites; invite list shows status', async () => {
   await call(s, 'POST', '/v1/register', {userId: U, token: T, invite: 'зал-2026'});
   const inv = await callAt(s, NOW(), 'POST', '/v1/invites', {}, as);
   const U2 = 'd'.repeat(32), T3 = 'e'.repeat(64);
-  await call(s, 'POST', '/v1/register', {userId: U2, token: T3, invite: inv.body.code});
+  await callAt(s, NOW(), 'POST', '/v1/register', {userId: U2, token: T3, invite: inv.body.code});
   assert.equal((await call(s, 'POST', '/v1/invites', {}, {'x-user': U2, 'x-token': T3})).code, 403);
   const list = await callAt(s, '2026-10-09T10:00:00.000Z', 'GET', '/v1/invites', undefined, as);
   assert.equal(list.code, 200);
