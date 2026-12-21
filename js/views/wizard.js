@@ -23,7 +23,7 @@ export function openWizard(mode, after) {
   const given = mode !== 'rebuild' && TEMPLATES[SY.pendingProg()] ? 'tpl:' + SY.pendingProg() : 'auto';
   const a = {goal: st.goal || 'general', days: String(st.days || 3), level: String(st.level || 1), pain: [...(st.pain || [])], focus: [...(st.focus || [])], src: given};
   const others = profiles().filter(p => p.id !== activeProfile() || mode === 'new').filter(() => !first);
-  const SRC = {auto: 'Собрать под меня', std: 'Стандартная программа', ...Object.fromEntries(Object.entries(TEMPLATES).map(([k, t]) => ['tpl:' + k, t.n])), ...Object.fromEntries(others.map(p => ['copy:' + p.id, 'Как у «' + p.name + '»']))};
+  const SRC = {auto: 'Собрать под меня', ...Object.fromEntries(Object.entries(TEMPLATES).map(([k, t]) => ['tpl:' + k, t.n])), ...Object.fromEntries(others.map(p => ['copy:' + p.id, 'Как у «' + p.name + '»']))};
   const title = mode === 'new' ? 'Новый человек' : first ? 'Расскажи о себе' : 'Программа под меня';
   const cta = mode === 'new' ? 'Создать и открыть' : first ? 'Собрать мою программу' : 'Собрать программу';
   const html = `${sheetHead(title, first ? 'Шаг 1 из 2' : '', 'Ответы можно поменять потом в профиле')}<div class="sc wiz">
@@ -33,7 +33,7 @@ export function openWizard(mode, after) {
     <div class="tb2"><h4>Опыт</h4>${chipRow('wlevel', LEVELS, a.level, false)}</div>
     <div class="tb2"><h4>Что беспокоит · можно несколько</h4>${chipRow('wpain', PAIN_OPTS, a.pain.length ? a.pain : [NONE], true)}<p class="hint2">Тяжёлые для этих суставов упражнения не попадут в программу, а после тренировки я спрошу, как они.</p></div>
     <div class="tb2"><h4>На что сделать упор · не обязательно</h4>${chipRow('wfocus', FOCUS, a.focus, true)}</div>
-    <div class="tb2"><h4>Программа</h4>${chipRow('wsrc', SRC, a.src, false)}${first ? '<p class="hint2">«Собрать под меня» — по твоим ответам. «Стандартная» — готовая программа зала: Втягивание → Основа → Прогресс.</p>' : ''}</div>
+    <div class="tb2"><h4>Программа</h4>${chipRow('wsrc', SRC, a.src, false)}${first ? '<p class="hint2">«Собрать под меня» — по твоим ответам.</p>' : ''}</div>
     <p class="hint2">${first ? 'Программу можно поменять в любой момент.' : 'Программа на 3 этапа на тренажёрах твоего зала, в конце каждой тренировки — одно упражнение на пресс, каждый день другое. Её можно править в «Программе».'}</p>
     <div class="acts"><button class="btn" id="wgo">${cta}</button></div></div>`;
   openSheet(html, sh => {

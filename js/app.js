@@ -14,7 +14,8 @@ import {onFinishNav} from './views/finish.js';
 import {onPlanClose} from './views/plan.js';
 import {refreshCovers} from './views/covers.js';
 import {ymd} from './format.js';
-import {startAutoSync, syncNow, setPendingInvite, setPendingProg} from './sync.js';
+import {startAutoSync, syncNow, setPendingInvite, setPendingProg, account} from './sync.js';
+import {ownerPlan} from './data/templates.js';
 import {stats, checkAch} from './stats.js';
 
 // Достижения по уже существующей истории (после переноса или восстановления) — без поздравлений.
@@ -101,6 +102,7 @@ function start() {
   bindGlobal();
   registerSW(apply => toast('Есть обновление приложения', {label: 'Обновить', run: apply}));
   try {load();} catch (e) {crash(e); return;}
+  toOwnerPlan();
   backfillAch();
   updDot();
   resumeRest();
@@ -113,5 +115,13 @@ function start() {
   refreshCovers().then(() => {if (cur === 'train') renderTrain();});
   startAutoSync();
 }
+
+// Владелец: старая программа заменяется его новой (при запуске и когда из облака пришёл профиль)
+function toOwnerPlan() {
+  const next = ownerPlan(state.db, !!account()?.admin);
+  if (next !== state.db) setDB(next);
+  return next !== state.db;
+}
+addEventListener('gym:remote', () => {if (toOwnerPlan() && cur === 'home') renderHome(go);});
 
 start();

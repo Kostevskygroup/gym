@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TEMPLATES, templatePlan, ksDrafts, loopBack} from '../js/data/templates.js';
+import {TEMPLATES, templatePlan, ksDrafts, loopBack, ownerPlan} from '../js/data/templates.js';
 import {EX} from '../js/data/exercises.js';
 import {EQUIP} from '../js/data/equipment.js';
 import {readRemote, normalizeDB, emptyDB} from '../js/backup.js';
@@ -152,4 +152,19 @@ test('a loop programme that lost its mark on an old phone gets it back by its te
   assert.deepEqual(loopBack(plan), TEMPLATES.slava.plan);
   assert.deepEqual(normalizeDB({...emptyDB(), v: 4, plan}).plan, TEMPLATES.slava.plan);
   assert.equal(loopBack(null), null);
+});
+
+test('the owner on the old standard programme opens straight into his new one', () => {
+  const now = new Date('2026-12-21T09:00:00Z'), done = {...emptyDB(), sessions: [{id: 1, date: '2026-11-10T10:00:00Z', phase: 'p2', wo: 'Верх 1', entries: {}, pain: {}}]};
+  const out = ownerPlan(done, true, now);
+  assert.equal(out.plan.p1.tpl, 'slava');
+  assert.equal(out.plan.p1.from, now.toISOString());
+  assert.deepEqual([out.phase, out.wo], ['p1', 'Верх А']);
+  assert.equal(out.sessions, done.sessions, 'история остаётся');
+  assert.equal(ownerPlan(done, false, now), done, 'остальных не трогаем');
+  assert.equal(ownerPlan(out, true, now), out, 'второй раз ничего не делает');
+  const own = {...done, plan: templatePlan('ksenia')};
+  assert.equal(ownerPlan(own, true, now), own, 'выбранную программу не меняем');
+  const fresh = emptyDB();
+  assert.equal(ownerPlan(fresh, true, now), fresh, 'пустой новый телефон ждёт облако');
 });

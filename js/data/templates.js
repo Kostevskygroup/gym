@@ -47,6 +47,14 @@ export function withCycle(plan) {
 const KS_DAYS = Object.keys(KS_RENAME);
 const isKsCycle = plan => !!plan && !!plan.p1 && ((plan.p1.tpl === 'ksenia' && !!plan.p1.wk) || (plan.p1.label === '6 недель' && KS_DAYS.every(d => plan.p1.w[d])));
 const ren = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [KS_RENAME[k] || k, v]));
+// Владелец (Слава) на старой стандартной программе (plan: null) сразу переходит на свою — решение владельца 2026-12-21.
+// Только если профиль уже заполнен (есть тренировки), иначе пустой новый телефон перебил бы облако.
+export function ownerPlan(db, isOwner, now = new Date()) {
+  if (!isOwner || db.plan || !(db.sessions || []).length) return db;
+  const plan = templatePlan('slava', now.toISOString());
+  return {...db, plan, phase: 'p1', wo: Object.keys(plan.p1.w)[0]};
+}
+
 // Черновик идущей тренировки (ключ «этап|день») — за переименованным днём, если такого ключа ещё нет.
 export function ksDrafts(dr, plan) {
   if (!plan || !plan.p1 || plan.p1.tpl !== 'ksenia') return dr;
