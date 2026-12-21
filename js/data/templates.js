@@ -47,12 +47,19 @@ export function withCycle(plan) {
 const KS_DAYS = Object.keys(KS_RENAME);
 const isKsCycle = plan => !!plan && !!plan.p1 && ((plan.p1.tpl === 'ksenia' && !!plan.p1.wk) || (plan.p1.label === '6 недель' && KS_DAYS.every(d => plan.p1.w[d])));
 const ren = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [KS_RENAME[k] || k, v]));
-// Владелец (Слава) на старой стандартной программе (plan: null) сразу переходит на свою — решение владельца 2026-12-21.
-// Только если профиль уже заполнен (есть тренировки), иначе пустой новый телефон перебил бы облако.
+// Профиль Славы один раз переходит на его новую программу — со старой, в том числе изменённой в редакторе
+// (решение владельца 2026-12-21). Слава — владелец по входу в облако или по имени в профиле.
+// Пометка в dismissed (синхронизируется) — чтобы потом выбранную им другую программу не перебивать.
+// Только если в профиле есть тренировки: иначе пустой новый телефон перебил бы облако.
+export const OWNER_MARK = 'slavaPlan';
+const OWNER_NAME = /^\s*(слава|святослав|slava)(?!\p{L})/iu;
+export const isOwnerProfile = (db, admin) => !!admin || OWNER_NAME.test(String(db.settings?.name || ''));
 export function ownerPlan(db, isOwner, now = new Date()) {
-  if (!isOwner || db.plan || !(db.sessions || []).length) return db;
-  const plan = templatePlan('slava', now.toISOString());
-  return {...db, plan, phase: 'p1', wo: Object.keys(plan.p1.w)[0]};
+  if (!isOwner || (db.dismissed || {})[OWNER_MARK] || !(db.sessions || []).length) return db;
+  const at = now.toISOString(), dismissed = {...db.dismissed, [OWNER_MARK]: at};
+  if (db.plan?.p1?.tpl === 'slava') return {...db, dismissed};
+  const plan = templatePlan('slava', at);
+  return {...db, plan, phase: 'p1', wo: Object.keys(plan.p1.w)[0], dismissed};
 }
 
 // Черновик идущей тренировки (ключ «этап|день») — за переименованным днём, если такого ключа ещё нет.

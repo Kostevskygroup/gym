@@ -15,7 +15,7 @@ import {onPlanClose} from './views/plan.js';
 import {refreshCovers} from './views/covers.js';
 import {ymd} from './format.js';
 import {startAutoSync, syncNow, setPendingInvite, setPendingProg, account} from './sync.js';
-import {ownerPlan} from './data/templates.js';
+import {ownerPlan, isOwnerProfile} from './data/templates.js';
 import {stats, checkAch} from './stats.js';
 
 // Достижения по уже существующей истории (после переноса или восстановления) — без поздравлений.
@@ -118,7 +118,7 @@ function start() {
 
 // Владелец: старая программа заменяется его новой (при запуске и когда из облака пришёл профиль)
 function toOwnerPlan() {
-  const next = ownerPlan(state.db, !!account()?.admin);
+  const next = ownerPlan(state.db, isOwnerProfile(state.db, account()?.admin));
   if (next !== state.db) setDB(next);
   return next !== state.db;
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TEMPLATES, templatePlan, ksDrafts, loopBack, ownerPlan} from '../js/data/templates.js';
+import {TEMPLATES, templatePlan, ksDrafts, loopBack, ownerPlan, isOwnerProfile} from '../js/data/templates.js';
 import {EX} from '../js/data/exercises.js';
 import {EQUIP} from '../js/data/equipment.js';
 import {readRemote, normalizeDB, emptyDB} from '../js/backup.js';
@@ -154,7 +154,7 @@ test('a loop programme that lost its mark on an old phone gets it back by its te
   assert.equal(loopBack(null), null);
 });
 
-test('the owner on the old standard programme opens straight into his new one', () => {
+test('Slava opens straight into his new programme, once, even after editing the old one', () => {
   const now = new Date('2026-12-21T09:00:00Z'), done = {...emptyDB(), sessions: [{id: 1, date: '2026-11-10T10:00:00Z', phase: 'p2', wo: 'Верх 1', entries: {}, pain: {}}]};
   const out = ownerPlan(done, true, now);
   assert.equal(out.plan.p1.tpl, 'slava');
@@ -163,8 +163,14 @@ test('the owner on the old standard programme opens straight into his new one', 
   assert.equal(out.sessions, done.sessions, 'история остаётся');
   assert.equal(ownerPlan(done, false, now), done, 'остальных не трогаем');
   assert.equal(ownerPlan(out, true, now), out, 'второй раз ничего не делает');
-  const own = {...done, plan: templatePlan('ksenia')};
-  assert.equal(ownerPlan(own, true, now), own, 'выбранную программу не меняем');
+  const edited = {...done, plan: structuredClone(TEMPLATES.ksenia.plan)};
+  delete edited.plan.p1.tpl;
+  assert.equal(ownerPlan(edited, true, now).plan.p1.tpl, 'slava', 'старую изменённую тоже заменяем');
+  const later = {...out, plan: structuredClone(TEMPLATES.ksenia.plan)};
+  assert.equal(ownerPlan(later, true, now), later, 'потом выбранную другую не перебиваем');
+  assert.equal(normalizeDB(out).dismissed.slavaPlan, now.toISOString(), 'пометка переживает загрузку');
   const fresh = emptyDB();
   assert.equal(ownerPlan(fresh, true, now), fresh, 'пустой новый телефон ждёт облако');
+  assert.ok(isOwnerProfile({settings: {name: 'Слава'}}, false) && isOwnerProfile({settings: {name: 'Святослав'}}, false));
+  assert.ok(isOwnerProfile({settings: {name: 'Ксюша'}}, true) && !isOwnerProfile({settings: {name: 'Ксюша'}}, false));
 });
