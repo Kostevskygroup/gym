@@ -164,3 +164,16 @@ test('roadmap survives a phase whose week days were all removed', () => {
   for (const d of ['Неделя 1 · Низ', 'Неделя 1 · Верх и ягодицы', 'Неделя 2 · Низ', 'Неделя 2 · Верх и ягодицы']) db = P.removeDay(db, d);
   assert.equal(cycleRoadmap([], 'p1', db.plan), null);
 });
+
+test('no weights in the programme: the first time starts from the last result anywhere, lighter after a break', () => {
+  const sp = templatePlan('slava'), it = sp.p1.w['Верх А'][0], old = {id: 900, date: new Date(T0 - 40 * DAY).toISOString(), phase: 'p2', wo: 'Верх 1', entries: {smithbench: rows(60, 8, 8, 7)}, pain: {}};
+  const o = {sessions: [old], plan: sp, light: false, loop: true, item: it, n: 0, t: 'w', step: 5, min: 0, zero: 'без веса', load: {}, pains: {}, now: new Date(T0)};
+  const A = cycleAim(o);
+  assert.deepEqual(A.ws, [45, 45, 45], '60 × 0,8 = 48 → вниз до шага 5');
+  assert.match(A.why, /после перерыва/);
+  assert.deepEqual(cycleRows(o).map(x => x.a), [45, 45, 45], 'в подходах — то же');
+  assert.equal(cycleAim({...o, sessions: [{...old, date: new Date(T0 - 5 * DAY).toISOString()}]}).w, 60, 'без перерыва — как было');
+  assert.equal(cycleAim({...o, sessions: []}), null, 'упражнения не было — без цели');
+  const db = {plan: sp, phase: 'p1', wo: 'Верх Б', sessions: [], custom: {}};
+  assert.deepEqual(P.resetPlan(P.removeItem(db, 'p1', 'Верх Б', 0)).plan, sp, 'вернуть исходную — к своей программе, не к чужой');
+});

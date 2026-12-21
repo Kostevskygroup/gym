@@ -4,6 +4,7 @@ import {TEMPLATES, templatePlan} from '../js/data/templates.js';
 import {EX} from '../js/data/exercises.js';
 import {EQUIP} from '../js/data/equipment.js';
 import {readRemote, normalizeDB, emptyDB} from '../js/backup.js';
+import {CORE_ROLES} from '../js/builder.js';
 
 for (const [key, t] of Object.entries(TEMPLATES)) {
   test(`template ${key}: gym exercises only, one core at the end of each day`, () => {
@@ -117,4 +118,23 @@ test('a copy from a phone with the old version does not move the updated phone b
   assert.deepEqual([r.phase, r.wo, r.plan], ['p2', 'Верх', local.plan]);
   const std = readRemote({...emptyDB(), v: 3, phase: 'p2', wo: 'Б'}, normalizeDB(emptyDB()));
   assert.deepEqual([std.phase, std.wo, std.plan], ['p2', 'Б', null], 'обычная программа — как раньше');
+});
+
+test('slava: three workouts in a loop, upper body first, one core at the end with all three core types', () => {
+  const {p1, p2, p3} = TEMPLATES.slava.plan;
+  assert.ok(p1.loop && p1.per === 3 && p1.tpl === 'slava');
+  assert.deepEqual([p2, p3], [p1, p1]);
+  assert.deepEqual(Object.keys(p1.w), ['Верх А', 'Ноги, плечи и руки', 'Верх Б']);
+  const cores = Object.values(p1.w).map(w => w.at(-1));
+  assert.deepEqual(cores.map(x => EX[x.id].cr).sort(), [...CORE_ROLES].sort(), 'типы пресса по дням разные');
+  const all = Object.values(p1.w).flat(), sets = g => all.filter(x => EX[x.id].g === g).reduce((a, x) => a + x.s, 0);
+  const upper = ['chest', 'backv', 'backh', 'press', 'side', 'rear', 'biceps', 'triceps'].reduce((a, g) => a + sets(g), 0);
+  const legs = ['quads', 'hams', 'glutes', 'gmed', 'calves'].reduce((a, g) => a + sets(g), 0);
+  assert.ok(upper >= 3 * legs, `верх ${upper} подходов, ноги ${legs}`);
+  assert.ok(sets('chest') >= 10 && sets('backv') + sets('backh') >= 10, 'грудь и спина — от 10 подходов в неделю');
+  for (const it of all) {
+    assert.ok(EX[it.alt] && it.alt !== it.id && EQUIP[EX[it.alt].img], `${it.id}: замена`);
+    assert.ok(!(EX[it.id].load?.knee >= 2), `${it.id}: без тяжёлой нагрузки на колени`);
+  }
+  assert.deepEqual(normalizeDB({...emptyDB(), plan: templatePlan('slava')}).plan, TEMPLATES.slava.plan, 'все поля переживают сохранение');
 });

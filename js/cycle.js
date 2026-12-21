@@ -1,7 +1,7 @@
 // Программы по неделям (этап с полем wk: тренировка → номера недель): где ты сейчас и какой вес сегодня.
 // Без DOM — проверяется тестами (tests/cycle.test.js). Этапы без wk работают по-старому (logic.js).
 import {r1, fmtN} from './format.js';
-import {topRep, gapDays, worstPain, painOf, JOINT_SHORT} from './logic.js';
+import {topRep, gapDays, worstPain, painOf, JOINT_SHORT, lastFor} from './logic.js';
 
 const byDate = (a, b) => new Date(a.date) - new Date(b.date);
 const num = s => Number(String(s).replace(',', '.'));
@@ -100,7 +100,7 @@ export function cycleAim(o) {
   const plan = planKg(o);
   const sets = Array.from({length: o.item.s}), fill = v => sets.map(() => v);
   const planWs = plan && (plan.per ? sets.map((_, i) => plan.per[Math.min(i, plan.per.length - 1)]) : fill(plan.lo));
-  if (!last) return plan ? out(o, planWs, tr, {why: base(o.item) ? 'замена: вес как в плане или чуть меньше' : 'вес по программе'}) : null;
+  if (!last) return plan ? out(o, planWs, tr, {why: base(o.item) ? 'замена: вес как в плане или чуть меньше' : 'вес по программе'}) : seedAim(o, tr, sets);
   const rows = last.entries[o.item.id].slice(0, o.item.s), lastWs = sets.map((_, i) => +(rows[i] || rows.at(-1)).a), top = Math.max(...lastWs);
   if (o.light) return lightAim(o, planWs, lastWs, tr);
   const days = gapDays(o.sessions, o.now || new Date());
@@ -120,6 +120,15 @@ export function cycleAim(o) {
   if (top < plan.lo) return up(planWs);
   if (top < plan.hi) return up(fill(Math.min(plan.hi, r1(top + o.step))));
   return top > plan.hi ? up(fill(r1(top + o.step))) : hold(o, fill(top), tr);
+}
+// Весов в программе нет (программа Славы): первый раз — от своего прошлого результата в любой программе,
+// после перерыва легче. Совсем нового упражнения не было — цели нет, подскажет «Первый раз».
+function seedAim(o, tr, sets) {
+  const L = lastFor(o.sessions, o.item.id);
+  if (!L) return null;
+  const days = ((o.now || new Date()) - new Date(L.date)) / 864e5, k = days > LONG_PAUSE ? 0.8 : days > PAUSE ? 0.9 : 1;
+  const rows = L.e.slice(0, o.item.s), ws = sets.map((_, i) => toStep(+(rows[i] || rows.at(-1)).a * k, o));
+  return out(o, ws, tr, {why: k < 1 ? 'с прошлого раза, после перерыва легче' : 'с прошлого раза'});
 }
 const hold = (o, ws, tr) => out(o, ws, tr, {why: `по программе; легко — добавь ${fmtN(o.step)} кг`});
 

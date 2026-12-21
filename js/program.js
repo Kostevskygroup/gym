@@ -81,7 +81,9 @@ export const replaceItem = (db, ph, wo, from, to) => editWo(db, ph, wo, arr => a
 export function resetPlan(db) {
   const cycle = db.plan && Object.values(db.plan).find(p => p.wk);
   if (!cycle) return {...db, plan: null};
-  const plan = templatePlan('ksenia', cycle.from || null), days = Object.keys(plan[db.phase].w);
+  const plan = templatePlan(cycle.tpl || 'ksenia', cycle.from || null);
+  if (!plan) return {...db, plan: null};
+  const days = Object.keys(plan[db.phase].w);
   return {...db, plan, wo: days.includes(db.wo) ? db.wo : days[0]};
 }
 
