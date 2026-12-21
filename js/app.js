@@ -6,6 +6,7 @@ import {registerSW, saveFile, pendingUpdate} from './platform.js';
 import {resumeRest, stopRest, adjust} from './timer.js';
 import {unlockAudio} from './platform.js';
 import {renderHome, tickLive} from './views/home.js';
+import {resetCal} from './views/loop-home.js';
 import {renderTrain, updDot, tickElapsed, scrollToCurrent} from './views/train.js';
 import {renderProg} from './views/progress.js';
 import {renderBody} from './views/body.js';
@@ -40,6 +41,7 @@ export function go(v, toCurrent, focus) {
   // первый запуск: пока анкета не пройдена, есть только экран приветствия
   if (document.body.classList.contains('onb') && v !== 'home') v = 'home';
   scrollPos[cur] = $('#app').scrollTop;
+  if (v === 'home' && cur !== 'home') resetCal();
   cur = v;
   $$('nav button').forEach(x => x.classList.toggle('on', x.dataset.v === v));
   $$('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));

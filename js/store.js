@@ -1,6 +1,7 @@
 // Хранение на телефоне: localStorage + предыдущая версия для отката.
 // Пока данные не прочитаны успешно, запись запрещена — пустые данные не затрут историю.
 import {normalizeDB, normalizeDR, emptyDB, emptyDraft} from './backup.js';
+import {ksDrafts} from './data/templates.js';
 
 // Профили: у основного — прежние ключи (совместимость), у остальных — свои с суффиксом @id.
 const PROF = 'gym.profiles', ACTIVE = 'gym.active', MAIN = 'main', NAME_MAX = 24;
@@ -48,7 +49,7 @@ export function load() {
   }
   state.db = normalizeDB(raw);
   const dr = parse(K.dr) ?? (pid === MAIN ? parse(LEGACY.dr) : null);
-  state.dr = normalizeDR(dr);
+  state.dr = ksDrafts(normalizeDR(dr), state.db.plan);
   state.ok = true;
   state.memOnly = !storageWorks();
   LS.del(K.snap);

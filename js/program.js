@@ -83,8 +83,12 @@ export function resetPlan(db) {
   if (!cycle) return {...db, plan: null};
   const plan = templatePlan(cycle.tpl || 'ksenia', cycle.from || null);
   if (!plan) return {...db, plan: null};
-  const days = Object.keys(plan[db.phase].w);
-  return {...db, plan, wo: days.includes(db.wo) ? db.wo : days[0]};
+  // переименованные дни возвращают своё название из шаблона — и тренировки под ними тоже (по порядку дней)
+  const own = Object.keys(planOf(db).p1.w), tpl = Object.keys(plan.p1.w);
+  const back = own.length === tpl.length ? Object.fromEntries(own.map((d, i) => [d, tpl[i]]).filter(([d, t]) => d !== t && !tpl.includes(d))) : {};
+  const sessions = (db.sessions || []).map(s => back[s.wo] && plan[s.phase]?.wk ? {...s, wo: back[s.wo]} : s);
+  const wo = back[db.wo] || db.wo, days = Object.keys(plan[db.phase].w);
+  return {...db, plan, sessions, wo: days.includes(wo) ? wo : days[0]};
 }
 
 export const isGymEquip = eq => Object.prototype.hasOwnProperty.call(EQUIP, eq);
@@ -119,7 +123,10 @@ function eachPhase(db, fn) {
 export function addDay(db, name) {
   const n = cleanDay(name);
   if (PHASES.some(ph => planOf(db)[ph] && planOf(db)[ph].w[n])) throw new Error('Такой день уже есть');
-  return eachPhase(db, w => ({...w, [n]: []}));
+  const out = eachPhase(db, w => ({...w, [n]: []}));
+  // по кругу: новый день встаёт в круг (иначе его нет на главном экране)
+  const plan = out.plan && Object.fromEntries(Object.entries(out.plan).map(([ph, p]) => [ph, p.loop && p.wk ? {...p, wk: {...p.wk, [n]: [1]}} : p]));
+  return {...out, plan};
 }
 export function renameDay(db, from, to) {
   const n = cleanDay(to);

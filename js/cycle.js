@@ -18,10 +18,12 @@ export const isLoop = ph => isCycle(ph) && ph.loop === true;
 export const loopKeys = ph => Object.keys(ph.w).filter(wo => ph.wk[wo]);
 // Следующая по кругу — после последней сделанной; с самого начала — первая.
 export function nextLoop(sessions, key, ph) {
-  const keys = loopKeys(ph);
+  const keys = loopKeys(ph), full = wo => (ph.w[wo] || []).length > 0;
   if (!keys.length) return null;
   const last = [...sessions].sort(byDate).filter(s => inBlock(s, key, ph)).at(-1);
-  return last ? keys[(keys.indexOf(last.wo) + 1) % keys.length] : keys[0];
+  const from = last ? keys.indexOf(last.wo) + 1 : 0;
+  // пустой день (все упражнения убраны) следующим не предлагаем
+  return Array.from({length: keys.length}, (_, i) => keys[(from + i) % keys.length]).find(full) || keys[from % keys.length];
 }
 
 // Неделя программы для тренировки, сделанной n раз (после плана — дальше с тем же шагом).
@@ -110,7 +112,7 @@ export function cycleAim(o) {
   const lowest = Math.min(...rows.map(x => +x.b)), hit = rows.length >= o.item.s && lowest >= tr;
   if (!hit) {
     if (lowest < tr - MISS) return out(o, minus(lastWs), tr, {down: true, why: `меньше ${tr - MISS} повторов — убери шаг`});
-    if (stalled(hist, o.item.id)) return out(o, lastWs.map(v => floor(v * STALL_CUT, o.step)), tr, {down: true, why: 'три раза без роста — на 10% легче и снова вверх'});
+    if (stalled(hist, o.item.id)) return out(o, lastWs.map(v => stallCut(v, o.step)), tr, {down: true, why: 'три раза без роста — на 10% легче и снова вверх'});
     return out(o, lastWs, Math.min(tr, lowest + 1), {why: `держим вес, пока не выйдет ${o.item.s} × ${tr}`});
   }
   if (pain >= 4) return out(o, lastWs, tr, {why: `${jl} ${pain}/10 — вес не повышаем`});
@@ -123,11 +125,13 @@ export function cycleAim(o) {
 }
 // Весов в программе нет (программа Славы): первый раз — от своего прошлого результата в любой программе,
 // после перерыва легче. Совсем нового упражнения не было — цели нет, подскажет «Первый раз».
+const SEED_PAUSE = 14, SEED_LONG = 28; // как в logic.js: две недели — −10%, месяц — −20%
 function seedAim(o, tr, sets) {
   const L = lastFor(o.sessions, o.item.id);
   if (!L) return null;
-  const days = ((o.now || new Date()) - new Date(L.date)) / 864e5, k = days > LONG_PAUSE ? 0.8 : days > PAUSE ? 0.9 : 1;
-  const rows = L.e.slice(0, o.item.s), ws = sets.map((_, i) => toStep(+(rows[i] || rows.at(-1)).a * k, o));
+  const days = ((o.now || new Date()) - new Date(L.date)) / 864e5, k = days > SEED_LONG ? 0.8 : days > SEED_PAUSE ? 0.9 : 1;
+  // до ближайшего шага, не вниз: иначе на шаге 5 кг вместо −20% выходит −25–30%
+  const rows = L.e.slice(0, o.item.s), ws = sets.map((_, i) => {const v = +(rows[i] || rows.at(-1)).a; return v ? Math.max(o.min || o.step, round(v * k, o.step)) : 0;});
   return out(o, ws, tr, {why: k < 1 ? 'с прошлого раза, после перерыва легче' : 'с прошлого раза'});
 }
 const hold = (o, ws, tr) => out(o, ws, tr, {why: `по программе; легко — добавь ${fmtN(o.step)} кг`});
@@ -140,6 +144,10 @@ function lightAim(o, planWs, lastWs, tr) {
   });
   return out(o, ws, tr, {why: 'лёгкая неделя — примерно −30%'});
 }
+
+// −10% до шага вниз; на лёгком весе шаг — это −25–50%, тогда вес держим.
+const STALL_MAX = 0.8;
+const stallCut = (v, step) => {const c = floor(v * STALL_CUT, step); return c >= v * STALL_MAX ? c : v;};
 
 // Три раза подряд тот же вес и повторы не растут.
 function stalled(hist, id) {
@@ -159,11 +167,13 @@ function plainAim(o, last, tr) {
 }
 
 // Подходы для карточки по цели.
-// По кругу (o.loop) в подходах сразу стоит свой последний вес, а цель — подсказкой рядом.
+// По кругу (o.loop): когда пора прибавить, в подходах остаётся свой последний вес, а прибавка — подсказкой.
+// Держим или облегчаем (перерыв, боль, не вышло) — в подходах сразу вес цели.
 export function cycleRows(o, A = cycleAim(o)) {
-  const last = o.loop && o.t === 'w' ? blockHistory(o.sessions, o.plan, o.item.id).at(-1) : null;
-  const prev = last ? last.entries[o.item.id] : null, was = i => +(prev[i] || prev.at(-1)).a;
-  return Array.from({length: o.item.s}, (_, i) => ({a: o.t !== 'w' ? '' : prev ? was(i) : A ? A.ws[i] : '', b: A ? A.r : topRep(o.item.r) || '', done: false}));
+  const last = o.loop && o.t === 'w' && (!A || A.up) ? blockHistory(o.sessions, o.plan, o.item.id).at(-1) : null;
+  const prev = last ? last.entries[o.item.id] : null, was = i => (prev[i] || prev.at(-1)).a;
+  const pick = i => prev && was(i) !== null && was(i) !== '' && Number.isFinite(+was(i)) ? +was(i) : A ? A.ws[i] : '';
+  return Array.from({length: o.item.s}, (_, i) => ({a: o.t !== 'w' ? '' : pick(i), b: A ? A.r : topRep(o.item.r) || '', done: false}));
 }
 // Одна разминка: указанная в программе или лёгкий подход первого упражнения (50% × 10).
 export function cycleWarm(it, isFirst, w, step, min = 0) {

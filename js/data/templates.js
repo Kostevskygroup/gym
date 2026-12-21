@@ -47,6 +47,21 @@ export function withCycle(plan) {
 const KS_DAYS = Object.keys(KS_RENAME);
 const isKsCycle = plan => !!plan && !!plan.p1 && ((plan.p1.tpl === 'ksenia' && !!plan.p1.wk) || (plan.p1.label === '6 недель' && KS_DAYS.every(d => plan.p1.w[d])));
 const ren = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [KS_RENAME[k] || k, v]));
+// Черновик идущей тренировки (ключ «этап|день») — за переименованным днём, если такого ключа ещё нет.
+export function ksDrafts(dr, plan) {
+  if (!plan || !plan.p1 || plan.p1.tpl !== 'ksenia') return dr;
+  return Object.fromEntries(Object.entries(dr).map(([k, v]) => {
+    const i = k.indexOf('|'), wo = i < 0 ? null : k.slice(i + 1), to = wo && KS_RENAME[wo] && plan.p1.w[KS_RENAME[wo]] ? 'p1|' + KS_RENAME[wo] : null;
+    return [to && !dr[to] ? to : k, v];
+  }));
+}
+
+// Старая версия на втором телефоне стирает пометку «по кругу» — возвращаем её по шаблону (tpl).
+export function loopBack(plan) {
+  const t = plan && plan.p1 && plan.p1.wk && !plan.p1.loop && Object.prototype.hasOwnProperty.call(TEMPLATES, plan.p1.tpl) ? TEMPLATES[plan.p1.tpl] : null;
+  return t && t.plan.p1.loop ? Object.fromEntries(Object.entries(plan).map(([k, p]) => [k, p.wk ? {...p, loop: true} : p])) : plan;
+}
+
 export function ksLoop({plan, sessions, phase, wo}) {
   if (!isKsCycle(plan)) return {plan, sessions, phase, wo};
   const {label, sub, hint, tpl, per} = KSENIA.p1, src = plan.p1;

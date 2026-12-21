@@ -44,6 +44,9 @@ export function loopHtml(db) {
   return h + calHtml(db.sessions);
 }
 
+// Календарь открывается на текущем месяце, когда возвращаешься на «Сегодня».
+export const resetCal = () => {shift = 0; picked = null;};
+
 export function bindLoop(go, rerender) {
   document.querySelectorAll('#v-home [data-lwo]').forEach(b => b.onclick = () => {updDB(d => ({...d, wo: b.dataset.lwo})); go('train', true);});
   const cal = $('#cal');

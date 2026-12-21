@@ -13,7 +13,7 @@ test('month grid starts on Monday and marks the days with workouts', () => {
   assert.ok(g.weeks.every(w => w.length === 7));
   const d3 = g.weeks.flat().find(c => c && c.d === 3);
   assert.deepEqual(d3.wos, ['Неделя 1 · Низ', 'Неделя 1 · Верх и ягодицы']);
-  assert.equal(g.count, 1, 'ноябрьская не считается');
+  assert.equal(g.count, 2, 'две тренировки в один день — две; ноябрьская не считается');
   assert.equal(g.weeks.flat().find(c => c && c.today).d, 21);
 });
 

@@ -27,5 +27,5 @@ export function monthGrid(y, m, sessions, now = new Date()) {
   })];
   while (cells.length % DAYS_IN_WEEK) cells.push(null);
   const weeks = Array.from({length: cells.length / DAYS_IN_WEEK}, (_, i) => cells.slice(i * DAYS_IN_WEEK, (i + 1) * DAYS_IN_WEEK));
-  return {title: `${MONTHS[m]} ${y}`, weeks, count: cells.filter(c => c && c.wos.length).length};
+  return {title: `${MONTHS[m]} ${y}`, weeks, count: cells.reduce((a, c) => a + (c ? c.wos.length : 0), 0)};
 }

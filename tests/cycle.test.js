@@ -147,7 +147,7 @@ test('editor: renaming a day keeps the week count; replacing keeps the link to t
   const gone = P.removeDay(db, 'Неделя 1 · Верх и ягодицы');
   assert.ok(!gone.plan.p1.w['Неделя 1 · Верх и ягодицы'] && position([], 'p1', gone.plan.p1).total === 9);
   const add = P.addDay(db, 'Кардио');
-  assert.equal(inCycle(add.plan.p1, 'Кардио'), false);
+  assert.equal(inCycle(add.plan.p1, 'Кардио'), true, 'по кругу новый день встаёт в круг');
   const own = P.setItem(db, 'p1', 'Неделя 1 · Низ', 5, {r: '60'}).plan.p1.w['Неделя 1 · Низ'][5];
   assert.ok(!own.rp && own.r === '60');
 });
@@ -160,7 +160,8 @@ test('reset returns the week programme to its own template, not to the default o
 });
 
 test('roadmap survives a phase whose week days were all removed', () => {
-  let db = P.addDay({plan, phase: 'p1', wo: 'Неделя 1 · Низ', sessions: [], custom: {}}, 'Кардио');
+  const weekly = Object.fromEntries(Object.entries(plan).map(([k, p]) => [k, {...p, loop: false}])); // программа по неделям, не по кругу
+  let db = P.addDay({plan: weekly, phase: 'p1', wo: 'Неделя 1 · Низ', sessions: [], custom: {}}, 'Кардио');
   for (const d of ['Неделя 1 · Низ', 'Неделя 1 · Верх и ягодицы', 'Неделя 2 · Низ', 'Неделя 2 · Верх и ягодицы']) db = P.removeDay(db, d);
   assert.equal(cycleRoadmap([], 'p1', db.plan), null);
 });
@@ -169,11 +170,56 @@ test('no weights in the programme: the first time starts from the last result an
   const sp = templatePlan('slava'), it = sp.p1.w['Верх А'][0], old = {id: 900, date: new Date(T0 - 40 * DAY).toISOString(), phase: 'p2', wo: 'Верх 1', entries: {smithbench: rows(60, 8, 8, 7)}, pain: {}};
   const o = {sessions: [old], plan: sp, light: false, loop: true, item: it, n: 0, t: 'w', step: 5, min: 0, zero: 'без веса', load: {}, pains: {}, now: new Date(T0)};
   const A = cycleAim(o);
-  assert.deepEqual(A.ws, [45, 45, 45], '60 × 0,8 = 48 → вниз до шага 5');
+  assert.deepEqual(A.ws, [50, 50, 50], '60 × 0,8 = 48 → до ближайшего шага 5');
   assert.match(A.why, /после перерыва/);
-  assert.deepEqual(cycleRows(o).map(x => x.a), [45, 45, 45], 'в подходах — то же');
+  assert.deepEqual(cycleRows(o).map(x => x.a), [50, 50, 50], 'в подходах — то же');
   assert.equal(cycleAim({...o, sessions: [{...old, date: new Date(T0 - 5 * DAY).toISOString()}]}).w, 60, 'без перерыва — как было');
   assert.equal(cycleAim({...o, sessions: []}), null, 'упражнения не было — без цели');
   const db = {plan: sp, phase: 'p1', wo: 'Верх Б', sessions: [], custom: {}};
   assert.deepEqual(P.resetPlan(P.removeItem(db, 'p1', 'Верх Б', 0)).plan, sp, 'вернуть исходную — к своей программе, не к чужой');
+});
+
+test('loop: after a break or a miss the sets start lighter, not from the old weight', () => {
+  const [N1] = Object.keys(plan.p1.w), it = itemOf(N1, 'bbrdl');
+  const s = S(0, N1, {bbrdl: rows(25, 12, 12, 12)});
+  const o = {...opt(N1, 'bbrdl', [s], {day: 40}), loop: true};
+  assert.equal(cycleAim(o).why, 'после перерыва — начни легче');
+  assert.deepEqual(cycleRows(o).map(x => x.a), [20, 20, 20], 'в подходах — облегчённый вес цели');
+  const miss = {...opt(N1, 'bbrdl', [S(0, N1, {bbrdl: rows(25, 12, 8, 8)})]), loop: true};
+  assert.equal(cycleAim(miss).down, true);
+  assert.deepEqual(cycleRows(miss).map(x => x.a), cycleAim(miss).ws);
+  const odd = {...opt(N1, 'bbrdl', [S(0, N1, {bbrdl: rows(null, 12, 12, 12)})]), loop: true, item: it};
+  assert.ok(cycleRows(odd).every(x => x.a !== 0), 'пустой вес в истории не превращается в 0 кг');
+});
+
+test('loop: a day added in the editor joins the circle', () => {
+  const db = {plan: templatePlan('slava'), phase: 'p1', wo: 'Верх А', sessions: [], custom: {}};
+  const out = P.addDay(db, 'Кардио');
+  assert.deepEqual(out.plan.p1.wk['Кардио'], [1]);
+  assert.equal(nextLoop([S(0, 'Верх Б')], 'p1', out.plan.p1), 'Верх А', 'пустой новый день пропускаем');
+  const filled = P.addItem(out, 'p1', 'Кардио', 'bike');
+  assert.equal(nextLoop([S(0, 'Верх Б')], 'p1', filled.plan.p1), 'Кардио', 'с упражнением — встаёт в круг');
+  assert.equal(P.addDay({plan: null, phase: 'p1', wo: 'А', sessions: [], custom: {}}, 'Новый').plan.p1.wk, undefined, 'обычной программе недели не добавляем');
+});
+
+test('the cut after a break stays near 20%, a stall never drops a light weight by a whole big step', () => {
+  const sp = templatePlan('slava'), it = sp.p1.w['Верх Б'].find(x => x.id === 'cable_lateral_1arm');
+  const old = {id: 901, date: new Date(T0 - 40 * DAY).toISOString(), phase: 'p2', wo: 'Верх 1', entries: {cable_lateral_1arm: rows(17.5, 15, 15, 15)}, pain: {}};
+  const o = {sessions: [old], plan: sp, light: false, loop: true, item: it, n: 0, t: 'w', step: 2.5, min: 0, zero: 'без веса', load: {}, pains: {}, now: new Date(T0)};
+  assert.deepEqual(cycleAim(o).ws, [15, 15, 15], '17,5 × 0,8 = 14 → 15, а не 12,5');
+  const [N1] = Object.keys(plan.p1.w);
+  const st = [0, 1, 2].map(i => S(i, N1, {bbrdl: rows(5, 10, 10, 10)}));
+  const A = cycleAim({...opt(N1, 'bbrdl', st), step: 2.5});
+  assert.ok(!A || A.ws.every(v => v >= 4), 'с 5 кг не падаем до 2,5');
+});
+
+test('next in the loop skips a day with no exercises; reset after renaming keeps the workouts', () => {
+  const sp = templatePlan('slava'), empty = {...sp.p1, w: {...sp.p1.w, 'Ноги, плечи и руки': []}};
+  assert.equal(nextLoop([S(0, 'Верх А')], 'p1', empty), 'Верх Б');
+  let db = {plan: sp, phase: 'p1', wo: 'Верх Б', sessions: [S(0, 'Верх Б')], custom: {}};
+  db = P.renameDay(db, 'Верх Б', 'Мой день');
+  db = P.resetPlan(db);
+  assert.equal(db.sessions[0].wo, 'Верх Б');
+  assert.equal(db.wo, 'Верх Б');
+  assert.equal(nextLoop(db.sessions, 'p1', db.plan.p1), 'Верх А');
 });

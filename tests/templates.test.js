@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TEMPLATES, templatePlan} from '../js/data/templates.js';
+import {TEMPLATES, templatePlan, ksDrafts, loopBack} from '../js/data/templates.js';
 import {EX} from '../js/data/exercises.js';
 import {EQUIP} from '../js/data/equipment.js';
 import {readRemote, normalizeDB, emptyDB} from '../js/backup.js';
@@ -137,4 +137,19 @@ test('slava: three workouts in a loop, upper body first, one core at the end wit
     assert.ok(!(EX[it.id].load?.knee >= 2), `${it.id}: без тяжёлой нагрузки на колени`);
   }
   assert.deepEqual(normalizeDB({...emptyDB(), plan: templatePlan('slava')}).plan, TEMPLATES.slava.plan, 'все поля переживают сохранение');
+});
+
+test('a workout in progress during the update follows its renamed day', () => {
+  const plan = TEMPLATES.ksenia.plan, d = {ex: {}};
+  assert.deepEqual(Object.keys(ksDrafts({'p1|Низ А': d, 'p3|Верх Б': d, 'p1|Свой день': d, rest: {}}, plan)),
+    ['p1|Неделя 1 · Низ', 'p1|Неделя 2 · Верх и ягодицы', 'p1|Свой день', 'rest']);
+  assert.deepEqual(ksDrafts({'p1|Низ А': d}, null), {'p1|Низ А': d}, 'чужие программы не трогает');
+});
+
+test('a loop programme that lost its mark on an old phone gets it back by its template', () => {
+  const plan = structuredClone(TEMPLATES.slava.plan);
+  Object.values(plan).forEach(p => delete p.loop);
+  assert.deepEqual(loopBack(plan), TEMPLATES.slava.plan);
+  assert.deepEqual(normalizeDB({...emptyDB(), v: 4, plan}).plan, TEMPLATES.slava.plan);
+  assert.equal(loopBack(null), null);
 });

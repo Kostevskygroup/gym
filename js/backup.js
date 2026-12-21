@@ -3,7 +3,7 @@ import {DAY} from './format.js';
 import {EQUIP} from './data/equipment.js';
 import {EX} from './data/exercises.js';
 import {CORE_ROLES} from './builder.js';
-import {isOldKsenia, templatePlan, withCycle, ksLoop} from './data/templates.js';
+import {isOldKsenia, templatePlan, withCycle, ksLoop, loopBack} from './data/templates.js';
 
 export const DB_V = 5;
 const PHASES = ['p1', 'p2', 'p3'];
@@ -156,6 +156,7 @@ export function normalizeDB(raw) {
   } else if ((+d.v || 1) < 4) db.plan = withCycle(db.plan);
   // v5: программа Ксении по неделям → 4 тренировки по кругу. Копия от старой версии теряет пометку «по кругу» — возвращаем.
   if ((+d.v || 1) < 5) Object.assign(db, ksLoop(db));
+  if ((+d.v || 1) < 5) db.plan = loopBack(db.plan);
   db.custom = normCustom(d.custom);
   db.exs = normExs(d.exs);
   db.lastBackup = okDate(d.lastBackup) ? d.lastBackup : null;
