@@ -1,9 +1,9 @@
 // Готовые программы, которые можно выдать человеку при приглашении или выбрать в анкете.
 // Только упражнения зала (тест tests/templates.test.js). Пресс — одно упражнение в конце дня (blk:'core').
-import {KSENIA} from './ksenia.js';
+import {KSENIA, KS_RENAME} from './ksenia.js';
 
 export const TEMPLATES = {
-  ksenia: {n: 'Программа Ксении · 6 недель', plan: KSENIA},
+  ksenia: {n: 'Программа Ксении · 4 тренировки по кругу', plan: KSENIA},
 };
 
 // from — с какого момента считать недели (если программу начали заново, старые тренировки не считаются).
@@ -36,4 +36,22 @@ export function withCycle(plan) {
     const days = Object.entries(p.w).map(([wo, items]) => [wo, items.map(x => withWeights((w[wo] || []).find(y => y.id === x.id), x))]);
     return [ph, {...meta, ...p, w: Object.fromEntries(days)}];
   }));
+}
+
+// v5: программа Ксении по неделям (этапы «6 недель», «Лёгкая неделя», «Новый блок») → 4 тренировки по кругу.
+// Свои правки упражнений остаются, тренировки получают новые названия, история переносится в этап 1
+// (лёгкая неделя остаётся в истории как была). Повторно — ничего не меняет.
+// Узнаём и копию, у которой старая версия приложения стёрла номера недель (тогда веса и замены — из шаблона).
+const KS_DAYS = Object.keys(KS_RENAME);
+const isKsCycle = plan => !!plan && !!plan.p1 && ((plan.p1.tpl === 'ksenia' && !!plan.p1.wk) || (plan.p1.label === '6 недель' && KS_DAYS.every(d => plan.p1.w[d])));
+const ren = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [KS_RENAME[k] || k, v]));
+export function ksLoop({plan, sessions, phase, wo}) {
+  if (!isKsCycle(plan)) return {plan, sessions, phase, wo};
+  const {label, sub, hint, tpl, per} = KSENIA.p1, src = plan.p1;
+  const w = Object.fromEntries(Object.entries(ren(src.w)).map(([k, items]) => [k, items.map(x => withWeights((KSENIA.p1.w[k] || []).find(y => y.id === (x.from || x.id)), x))]));
+  const wk = Object.fromEntries(Object.keys(w).map(k => [k, KSENIA.p1.wk[k] || ren(src.wk)[k]]).filter(([, v]) => v));
+  const p1 = {...src, label, sub, hint, tpl, per, loop: true, w, wk, min: {...KSENIA.p1.min, ...ren(src.min)}};
+  const moved = s => (s.phase === 'p1' || s.phase === 'p3') && KS_RENAME[s.wo] ? {...s, phase: 'p1', wo: KS_RENAME[s.wo]} : s;
+  const nwo = KS_RENAME[wo] || wo;
+  return {plan: {p1, p2: p1, p3: p1}, sessions: sessions.map(moved), phase: 'p1', wo: w[nwo] ? nwo : Object.keys(w)[0]};
 }

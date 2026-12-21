@@ -25,22 +25,51 @@ function guideSvg(id, e) {
 
 const ytUrl = e => 'https://www.youtube.com/results?search_query=' + encodeURIComponent((e.yt || e.n.replace(/ — .*$/, '')) + ' техника выполнения');
 
-export function openTech(id) {
+// Замены для шторки «Техника»: сначала из программы (или «по плану», если уже заменено), потом ещё две на те же мышцы.
+const TECH_ALTS = 2;
+function techAlts(k, it) {
+  const db = state.db, slot = it.orig || it.id, inWo = WK.itemsFor(k).map(x => x.id), exOf = id => P.exOf(db, id);
+  const doc = [it.orig, it.from, it.alt].filter((id, i, a) => id && id !== it.id && a.indexOf(id) === i && (id === it.orig || !inWo.includes(id)) && P.allEx(db)[id]);
+  const alts = L.alternatives(slot, P.allEx(db), inWo.filter(x => x !== slot));
+  const more = L.rankAlts(alts.filter(x => x !== it.id && !doc.includes(x)), exOf, id => !!L.lastFor(db.sessions, id), WK.tracked()).slice(0, TECH_ALTS);
+  return {doc, more};
+}
+function altRow(id, it) {
+  const e = P.exOf(state.db, id), tag = id === it.orig ? 'по плану' : id === it.alt || id === it.from ? 'замена из программы' : '';
+  return `<button class="alt" data-to="${esc(id)}">${hasPhoto(e.img) ? `<img src="img/${e.img}.jpg" alt="">` : '<span class="noph"></span>'}<span class="t"><b>${esc(e.n)}${tag ? `<span class="tag">${tag}</span>` : ''}</b><small>${esc(EQUIP[e.img]?.n || '')}</small></span><em>Поставить</em></button>`;
+}
+
+// ctx = {k, it, done} — шторка открыта из тренировки: внизу замены, которые можно сразу поставить.
+export function openTech(id, ctx = null) {
   const e = P.exOf(state.db, id), note = P.noteOf(state.db, id), eq = EQUIP[e.img], fact = FACTS[id] || {};
-  const mv = moveHtml(id, e);
+  const mv = moveHtml(id, e), gs = guideSvg(id, e), knee = e.knee && WK.kneeTracked(), alts = ctx ? techAlts(ctx.k, ctx.it) : null;
+  const watch = e.setup || e.bad.length || knee;
   const html = `${sheetHead(esc(e.n), 'Техника', eq ? esc(eq.n) : '')}<div class="sc">
   <dl class="facts">${P.GROUPS[e.g] ? `<div><dt>Что работает</dt><dd>${esc(P.GROUPS[e.g])}${fact.also ? `<small>помогают: ${esc(fact.also)}</small>` : ''}</dd></div>` : ''}${eq ? `<div><dt>Что нужно</dt><dd>${esc(fact.kit || eq.n)}</dd></div>` : ''}</dl>
   ${mv ? `<div class="tb2"><h4>Как делать — картинками</h4>${mv}</div>` : ''}
-  ${guideSvg(id, e) ? `<div class="tb2"><h4>Настройка на твоём тренажёре</h4>${guideSvg(id, e)}</div>` : ''}
-  ${e.setup ? `<div class="tb2"><p>${esc(e.setup)}</p></div>` : ''}
-  ${e.knee && WK.kneeTracked() ? '<div class="tb2"><p>Нагружает колени — если болят выше 3, не повышай вес.</p></div>' : ''}
-  ${note ? `<div class="tb2"><h4>Мои заметки</h4><p>${esc(note)}</p></div>` : ''}
   ${e.how.length ? `<div class="tb2"><h4>Как делать</h4><ol class="steps">${e.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
-  ${e.bad.length ? `<div class="tb2 bad"><h4>Частые ошибки</h4><ul class="bads">${e.bad.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+  ${watch ? `<div class="tb2 bad"><h4>На что обратить внимание</h4>${e.setup ? `<p>${esc(e.setup)}</p>` : ''}${e.bad.length ? `<ul class="bads">${e.bad.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${knee ? '<p>Нагружает колени — если болят выше 3, не повышай вес.</p>' : ''}</div>` : ''}
+  ${gs ? `<div class="tb2"><h4>Настройка на твоём тренажёре</h4>${gs}</div>` : ''}
+  ${alts && (alts.doc.length || alts.more.length) ? `<div class="tb2"><h4>Чем заменить</h4><p class="hint2">Только тренажёры твоего зала. Поставить — на сегодня, в программе останется как было.</p><div class="alts">${[...alts.doc, ...alts.more].map(x => altRow(x, ctx.it)).join('')}</div></div>` : ''}
+  ${note ? `<div class="tb2"><h4>Мои заметки</h4><p>${esc(note)}</p></div>` : ''}
   <a class="btn s2 yt" href="${ytUrl(e)}" target="_blank" rel="noopener">${ICON.play}Видео техники на YouTube</a></div>`;
   openSheet(html, sh => {
     sh.querySelectorAll('[data-pin]').forEach(n => n.onclick = () => {const i = n.dataset.pin; sh.querySelectorAll('[data-pin]').forEach(m => m.classList.toggle('hl', m.dataset.pin === i));});
+    if (ctx) sh.querySelectorAll('[data-to]').forEach(b => b.onclick = () => {if (applySwap(ctx.k, ctx.it, b.dataset.to, false)) {closeSheet(); ctx.done();}});
   });
+}
+
+// Поставить замену: на сегодня или в программу навсегда. false — человек передумал.
+function applySwap(k, it, to, perm) {
+  const slot = it.orig || it.id, rows = draft(k).ex[it.id] || [];
+  if (rows.some(x => x.done) && !confirm('Отмеченные подходы по этому упражнению сбросятся. Заменить?')) return false;
+  const [ph, wo] = WK.splitKey(k);
+  if (perm) {
+    updDB(d => P.replaceItem(d, ph, wo, slot, to));
+    WK.swapEx(k, slot, slot);
+    toast('Заменено в программе');
+  } else {WK.swapEx(k, slot, to); toast(to === slot ? 'Снова по плану' : 'Заменено на сегодня');}
+  return true;
 }
 
 // Порядок: «по плану» → что уже делали → без нагрузки на отмеченные суставы → остальные.
@@ -62,15 +91,7 @@ export function openSwap(k, it, done) {
     <label class="chk"><input type="checkbox" id="swperm"> Заменить в программе навсегда</label>
     <div class="alts">${list.length ? list.map(row).join('') : '<p class="empty">Замен для этого упражнения нет.</p>'}</div></div>`, sh => {
     sh.querySelectorAll('[data-to]').forEach(b => b.onclick = () => {
-      const to = b.dataset.to, rows = draft(k).ex[it.id] || [];
-      if (rows.some(x => x.done) && !confirm('Отмеченные подходы по этому упражнению сбросятся. Заменить?')) return;
-      const [ph, wo] = WK.splitKey(k);
-      if (sh.querySelector('#swperm').checked) {
-        updDB(d => P.replaceItem(d, ph, wo, slot, to));
-        WK.swapEx(k, slot, slot);
-        toast('Заменено в программе');
-      } else {WK.swapEx(k, slot, to); toast(to === slot ? 'Снова по плану' : 'Заменено на сегодня');}
-      closeSheet(); done();
+      if (applySwap(k, it, b.dataset.to, sh.querySelector('#swperm').checked)) {closeSheet(); done();}
     });
   });
 }

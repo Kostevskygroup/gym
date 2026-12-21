@@ -803,3 +803,33 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .facts dt{font:600 var(--fs-11)/1.3 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
 .facts dd{margin:4px 0 0;font:600 var(--fs-15)/1.35 var(--body);color:var(--tx)}
 .facts dd small{display:block;font:500 var(--fs-13)/1.35 var(--body);color:var(--tx2)}
+
+/* Программа по кругу: все тренировки списком, следующая подсвечена (js/views/loop-home.js) */
+.loopg{margin-bottom:12px}
+.loopg>.eyebrow{margin:0 2px 8px}
+.loopc{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:14px 16px;margin-bottom:8px;text-align:left;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--edge);color:var(--tx)}
+.loopc .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.loopc b{font:800 var(--fs-20)/1.2 var(--disp);letter-spacing:-.2px}
+.loopc small{font:500 var(--fs-13)/1.3 var(--body);color:var(--tx2)}
+.loopc svg{width:16px;height:16px;flex:none;color:var(--mu)}
+.loopc:active{background:var(--fill-2)}
+.loopc.next{background:var(--accd);box-shadow:0 0 0 1.5px var(--acc)}
+.loopc.next svg{color:var(--acc)}
+.loopc .tag{align-self:flex-start;padding:2px 8px;border-radius:var(--r-pill);background:var(--acc);color:var(--ink);font:700 var(--fs-11)/1.4 var(--body);letter-spacing:.04em;text-transform:uppercase}
+/* Календарь тренировок */
+.cal .calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cal .calh b{font:700 var(--fs-17,17px)/1.2 var(--disp);text-transform:capitalize}
+.cal .calh .iconbtn{font:700 22px/1 var(--body)}
+.cal .calh .iconbtn:disabled{opacity:.35}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.calg small{font:600 var(--fs-11) var(--body);color:var(--dim);padding-bottom:4px}
+.calg button,.calg .e{aspect-ratio:1;width:100%;min-width:0;min-height:0;padding:0;display:grid;place-items:center;border-radius:var(--r-sm);font:600 var(--fs-13) var(--body);color:var(--mu);background:transparent}
+.calg button.y{background:var(--ok);color:var(--ok-ink);font-weight:800}
+.calg button.td{box-shadow:inset 0 0 0 1.5px var(--acc);color:var(--tx)}
+.calg button.y.td{color:var(--ok-ink)}
+.calg button.pk{box-shadow:0 0 0 2px var(--tx)}
+.calg button:disabled{cursor:default}
+.cald{margin:12px 2px 0;font:500 var(--fs-13)/1.4 var(--body);color:var(--tx2)}
+.cald b{color:var(--tx)}
+.alt em{font:700 var(--fs-13) var(--body);font-style:normal;color:var(--acc)}
+.alt:has(em){grid-template-columns:48px 1fr auto}

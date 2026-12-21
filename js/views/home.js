@@ -16,7 +16,8 @@ import {openInstall, installRow} from './install.js';
 import * as SY from '../sync.js';
 import {openRoadmap} from './roadmap.js';
 import {monthDeltas, deltaTxt} from '../journey.js';
-import {isCycle, position} from '../cycle.js';
+import {isCycle, isLoop, position, nextLoop} from '../cycle.js';
+import {loopHtml, bindLoop} from './loop-home.js';
 
 const weeksTxt = (a, b) => a === b ? 'неделя ' + a : 'недели ' + a + '–' + b;
 const greet = () => {const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';};
@@ -55,13 +56,13 @@ export function renderHome(go) {
   const rp = cy ? (cy.finished && P.PHASES[P.PHASES.indexOf(db.phase) + 1]) || db.phase : L.recPhase(wk);
   const pct = cy ? cy.done / cy.total : S.length ? (b ? Math.min(1, Math.max(0, (wk - a + 1) / (b - a + 1))) : 1) : 0;
   const thisW = S.filter(s => L.weekKey(s.date) === L.weekKey(now)).length;
-  const keys = P.woKeys(db, db.phase), nw = cy ? cy.wo : L.nextWo(S, db.phase, keys), items = P.itemsOf(db, db.phase, nw), ak = WK.activeKey();
+  const loop = isLoop(ph), keys = P.woKeys(db, db.phase), nw = loop ? nextLoop(S, db.phase, ph) : cy ? cy.wo : L.nextWo(S, db.phase, keys), items = P.itemsOf(db, db.phase, nw), ak = WK.activeKey();
   const gap = L.gapDays(S, now), due = backupDue(db, now);
   const day = now.toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'});
   const streak = st.streak >= 2 ? `${ICON.flame}${st.streak} ${plural(st.streak, 'неделя', 'недели', 'недель')} подряд` : `${S.length} ${plural(S.length, 'тренировка', 'тренировки', 'тренировок')}`;
   const who = db.settings && db.settings.name ? ', ' + esc(db.settings.name) : '';
-  let h = warnings() + `<div class="pt has-av"><small>${greet()}${who} · ${day}</small><h1>${S.length ? 'Неделя ' + wk : 'Первая неделя'}</h1>${avatarHtml()}</div>`;
-  if (S.length) h += `<div class="card hero tap" id="goroad" role="button" tabindex="0" aria-label="Карта программы"><div class="l"><span class="eyebrow">Этап ${db.phase.slice(1)} из 3 · карта ›</span><b class="ht">${esc(ph.label)}</b>
+  let h = warnings() + `<div class="pt has-av"><small>${greet()}${who} · ${day}</small><h1>${loop ? 'Мои тренировки' : S.length ? 'Неделя ' + wk : 'Первая неделя'}</h1>${avatarHtml()}</div>`;
+  if (S.length && !loop) h += `<div class="card hero tap" id="goroad" role="button" tabindex="0" aria-label="Карта программы"><div class="l"><span class="eyebrow">Этап ${db.phase.slice(1)} из 3 · карта ›</span><b class="ht">${esc(ph.label)}</b>
     <div class="bar${b ? ' wk' : ''}"${b ? ` style="--n:${b - a + 1}"` : ''}><i style="width:${pct * 100}%"></i></div>
     <div class="bl"><span>${b ? weeksTxt(a, b) : 'с недели ' + a}</span><span>${streak}</span></div></div>
   <div class="ringw"><div class="ring${thisW >= T ? ' full' : ''}">${ringSvg(thisW / T)}<div class="c"><b class="n">${thisW}/${T}</b></div></div><small>за неделю</small></div></div>`;
@@ -74,13 +75,14 @@ export function renderHome(go) {
   }
   if (S.length) h += installRow();
   if (gap !== null && gap > 14) h += `<div class="switch"><b>С возвращением! Перерыв ${gap} ${plural(gap, 'день', 'дня', 'дней')}</b>Первые тренировки веса будут на 10–20% легче — это нормально, сила вернётся быстро.</div>`;
-  else if (S.length && rp > db.phase) h += `<div class="switch"><b>Пора на этап ${rp.slice(1)} — «${esc(P.phaseOf(db, rp).label)}»</b>${cy ? esc(P.phaseOf(db, rp).hint) : `Ты на неделе ${wk}. Дальше больше подходов и новые упражнения.`}<button class="btn" id="gophase">Перейти на этап ${rp.slice(1)}</button></div>`;
+  else if (S.length && !loop && rp > db.phase) h += `<div class="switch"><b>Пора на этап ${rp.slice(1)} — «${esc(P.phaseOf(db, rp).label)}»</b>${cy ? esc(P.phaseOf(db, rp).hint) : `Ты на неделе ${wk}. Дальше больше подходов и новые упражнения.`}<button class="btn" id="gophase">Перейти на этап ${rp.slice(1)}</button></div>`;
   const heroEx = (items.find(x => hasPhoto(P.exOf(db, x.id).img) && P.exOf(db, x.id).g !== 'cardio') || items[0]);
   const est = ph.min?.[nw] || Math.round(items.reduce((s, x) => s + (P.exOf(db, x.id).t === 'c' ? +x.r || 10 : x.s * 2.5), 0) / 5) * 5;
-  if (!liveIsNext) h += `<div class="sec"><b>${S.length ? 'Следующая' : 'Первая тренировка'}</b></div>
+  if (loop) h += loopHtml(db);
+  else if (!liveIsNext) h += `<div class="sec"><b>${S.length ? 'Следующая' : 'Первая тренировка'}</b></div>
   <div class="nextc">${heroEx && hasPhoto(P.exOf(db, heroEx.id).img) ? `<img src="img/${P.exOf(db, heroEx.id).img}.jpg" alt="">` : ''}<div class="k"><span>${items.length} ${plural(items.length, 'упражнение', 'упражнения', 'упражнений')}</span><span>≈ ${est} мин</span></div><h3>Тренировка ${esc(nw)}</h3><div class="chips">${chips(db, items)}</div><button class="btn" id="gonow">Начать тренировку</button></div>`;
   // до первой тренировки главное — кнопка «Начать»: карточка этапа с подсказкой и установка идут под ней
-  if (!S.length) h += freshHero(db, ph, a, b, T) + installRow();
+  if (!S.length) h += (loop ? '' : freshHero(db, ph, a, b, T)) + installRow();
   h += coachHtml();
   h += inviteRow();
   if (due.due && !SY.cloudOk()) h += `<button class="backup" id="gobackup"><span class="bi">${ICON.save}</span><span class="t"><b>Сохрани резервную копию</b><small>${due.n} ${plural(due.n, 'тренировка', 'тренировки', 'тренировок')} без копии</small></span>${ICON.chev}</button>`;
@@ -145,6 +147,7 @@ function bind(go, nw, ak, rp) {
   const gv = $('#goinvite'); if (gv) gv.onclick = async () => {gv.disabled = true; try {await inviteFlow();} finally {gv.disabled = false;}};
   const ss = $('#h-stsave'); if (ss) ss.onclick = () => saveStale(ak, () => renderHome(go));
   const sd = $('#h-stdrop'); if (sd) sd.onclick = () => {if (confirm('Удалить незавершённую тренировку?')) {dropDraft(ak); renderHome(go);}};
+  bindLoop(go, () => renderHome(go));
   bindCoach(() => renderHome(go), go);
   const gi = $('#goinstall'); if (gi) gi.onclick = openInstall;
   $('#profbtn').onclick = () => openProfiles(changed => changed ? dispatchEvent(new Event('gym:profile')) : renderHome(go));

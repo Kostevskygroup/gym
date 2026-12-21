@@ -27,13 +27,44 @@ for (const [key, t] of Object.entries(TEMPLATES)) {
   });
 }
 
-test('ksenia: two workouts a week, odd and even weeks alternate, week 7 is light', () => {
+test('ksenia: four workouts in a loop — week 1 and week 2, each «Низ» and «Верх и ягодицы»; no light week', () => {
   const {p1, p2, p3} = TEMPLATES.ksenia.plan;
-  assert.deepEqual(p1.wk, {'Низ А': [1, 3, 5], 'Верх А': [1, 3, 5], 'Низ Б': [2, 4, 6], 'Верх Б': [2, 4, 6]});
+  assert.deepEqual(p1.wk, {'Неделя 1 · Низ': [1, 3, 5], 'Неделя 1 · Верх и ягодицы': [1, 3, 5], 'Неделя 2 · Низ': [2, 4, 6], 'Неделя 2 · Верх и ягодицы': [2, 4, 6]});
+  assert.ok(p1.loop && p1.per === 2);
   assert.ok(Object.values(p1.w).flat().every(x => x.s === 3), 'везде 3 подхода');
   assert.deepEqual(Object.entries(p1.w).map(([, w]) => w.length), [6, 9, 5, 10]);
-  assert.ok(Object.values(p2.w).flat().every(x => x.s === 2) && p2.light, 'лёгкая неделя — 2 подхода');
-  assert.equal(p3.per, 2);
+  assert.ok(Object.values(p1.w).flat().every(x => !x.kg || x.kg.length === 3), 'веса из документа — на три круга');
+  assert.deepEqual([p2, p3], [p1, p1], 'этапов нет: формат из трёх этапов — копии');
+});
+
+test('migration v5: Ksenia\'s weekly programme becomes the loop; own edits, history and the day stay', () => {
+  const v4 = structuredClone(TEMPLATES.ksenia.plan.p1);
+  const back = {'Неделя 1 · Низ': 'Низ А', 'Неделя 1 · Верх и ягодицы': 'Верх А', 'Неделя 2 · Низ': 'Низ Б', 'Неделя 2 · Верх и ягодицы': 'Верх Б'};
+  const old = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [back[k], v]));
+  const p1 = {...v4, label: '6 недель', loop: undefined, w: old(v4.w), wk: old(v4.wk), min: old(v4.min), from: '2026-12-20T00:00:00.000Z'};
+  delete p1.loop;
+  p1.w['Низ А'][0] = {...p1.w['Низ А'][0], s: 4};
+  const plan = {p1, p2: {label: 'Лёгкая неделя', sub: '', hint: '', w: {'Низ': [], 'Верх': []}, wk: {'Низ': [7], 'Верх': [7]}, light: true, tpl: 'ksenia'}, p3: {...p1, label: 'Новый блок'}};
+  const ss = [
+    {id: 1, date: '2026-12-20T10:00:00.000Z', phase: 'p1', wo: 'Низ А', entries: {}},
+    {id: 2, date: '2026-12-21T10:00:00.000Z', phase: 'p2', wo: 'Низ', entries: {}},
+    {id: 3, date: '2026-12-22T10:00:00.000Z', phase: 'p3', wo: 'Верх Б', entries: {}},
+  ];
+  const db = normalizeDB({...emptyDB(), v: 4, phase: 'p3', wo: 'Верх А', plan, sessions: ss});
+  assert.ok(db.plan.p1.loop);
+  assert.deepEqual(Object.keys(db.plan.p1.w), Object.keys(TEMPLATES.ksenia.plan.p1.w));
+  assert.equal(db.plan.p1.w['Неделя 1 · Низ'][0].s, 4, 'свои правки остаются');
+  assert.equal(db.plan.p1.from, p1.from);
+  assert.deepEqual(db.sessions.map(s => s.phase + ' ' + s.wo), ['p1 Неделя 1 · Низ', 'p2 Низ', 'p1 Неделя 2 · Верх и ягодицы']);
+  assert.equal(db.phase + db.wo, 'p1Неделя 1 · Верх и ягодицы');
+  assert.deepEqual(normalizeDB(db), db, 'второй раз ничего не меняет');
+  assert.deepEqual(normalizeDB({...emptyDB(), v: 4, plan: null}).plan, null, 'чужие программы не трогает');
+});
+
+test('migration v5: a loop copy that lost its mark on an old phone gets it back', () => {
+  const plan = structuredClone(TEMPLATES.ksenia.plan);
+  Object.values(plan).forEach(p => delete p.loop);
+  assert.deepEqual(normalizeDB({...emptyDB(), v: 4, plan}).plan, TEMPLATES.ksenia.plan);
 });
 
 test('ksenia: every exercise has its replacement in the catalog and a full technique card', () => {
@@ -53,7 +84,7 @@ test('migration v4: the old Ksenia plan becomes the new one, history stays', () 
   const s = {id: 1, date: '2026-11-01T10:00:00.000Z', phase: 'p1', wo: 'Ноги и ягодицы', entries: {legpress: [{a: 20, b: 12}]}};
   const db = normalizeDB({...emptyDB(), v: 3, phase: 'p2', wo: 'Ноги и ягодицы', plan: oldPlan(), sessions: [s]});
   assert.deepEqual(db.plan, TEMPLATES.ksenia.plan);
-  assert.equal(db.phase + db.wo, 'p1Низ А');
+  assert.equal(db.phase + db.wo, 'p1Неделя 1 · Низ');
   assert.equal(db.sessions.length, 1);
   assert.deepEqual(normalizeDB(db), db, 'второй раз ничего не меняет');
 });
@@ -72,12 +103,12 @@ test('a copy stripped by the old app version gets its week numbers back', () => 
 });
 
 test('broken cycle fields are dropped, not trusted', () => {
-  const plan = templatePlan('ksenia'), it = plan.p1.w['Низ А'][0];
+  const plan = templatePlan('ksenia'), it = plan.p1.w['Неделя 1 · Низ'][0];
   Object.assign(it, {kg: ['abc'], rest: 'x', wu: [1]});
-  plan.p1.wk['Нет такого'] = [1]; plan.p1.wk['Верх А'] = ['x'];
-  const p = normalizeDB({...emptyDB(), plan}).plan.p1, x = p.w['Низ А'][0];
+  plan.p1.wk['Нет такого'] = [1]; plan.p1.wk['Неделя 1 · Верх и ягодицы'] = ['x'];
+  const p = normalizeDB({...emptyDB(), plan}).plan.p1, x = p.w['Неделя 1 · Низ'][0];
   assert.ok(!('kg' in x) && !('rest' in x) && !('wu' in x));
-  assert.deepEqual(Object.keys(p.wk), ['Низ А', 'Низ Б', 'Верх Б']);
+  assert.deepEqual(Object.keys(p.wk), ['Неделя 1 · Низ', 'Неделя 2 · Низ', 'Неделя 2 · Верх и ягодицы']);
 });
 
 test('a copy from a phone with the old version does not move the updated phone back', () => {

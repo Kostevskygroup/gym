@@ -6,6 +6,7 @@ import * as P from '../program.js';
 import * as L from '../logic.js';
 import {esc, plural} from '../format.js';
 import {EQUIP, hasPhoto} from '../data/equipment.js';
+import {isLoop} from '../cycle.js';
 
 let ph = 'p1', wo = 'А', after = () => {};
 export const onPlanClose = fn => {after = fn;};
@@ -30,7 +31,7 @@ function draw(sh) {
   const firstCore = items.findIndex(it => it.blk === 'core');
   sh.innerHTML = `${sheetHead('Программа')}<div class="sc">
   <p class="hint2 lead">Изменения сразу попадут в тренировки. История и рекорды не трогаются.</p>
-  <div class="seg" id="pph">${P.PHASES.map(p => `<button class="${p === ph ? 'on' : ''}" data-p="${p}">${esc(P.phaseOf(db, p).label)}</button>`).join('')}</div>
+  ${isLoop(P.phaseOf(db, 'p1')) ? '' : `<div class="seg" id="pph">${P.PHASES.map(p => `<button class="${p === ph ? 'on' : ''}" data-p="${p}">${esc(P.phaseOf(db, p).label)}</button>`).join('')}</div>`}
   <div class="wosr"><div class="wos">${keys.map(k => `<button class="${k === wo ? 'on' : ''}" data-w="${esc(k)}">${esc(k)}</button>`).join('')}</div><button class="iconbtn" id="dadd" aria-label="Новый день">${ICON.plus}</button></div>
   <div class="dayops"><button class="textbtn inl" id="dren">Переименовать «${esc(wo)}»</button></div>
   <div class="plist">${items.map((it, i) => {const e = P.exOf(db, it.id), core = it.blk === 'core'; return `${i === firstCore ? '<div class="pgrp">Пресс<small>одно упражнение в конце</small></div>' : ''}<div class="pi" data-i="${i}">${thumb(e)}<div class="t">${core && P.ROLE[e.cr] ? `<small class="role">${P.ROLE[e.cr]}</small>` : ''}<b>${esc(e.n)}</b><small>${esc(EQUIP[e.img]?.n || '')}</small>

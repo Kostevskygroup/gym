@@ -3,9 +3,9 @@ import {DAY} from './format.js';
 import {EQUIP} from './data/equipment.js';
 import {EX} from './data/exercises.js';
 import {CORE_ROLES} from './builder.js';
-import {isOldKsenia, templatePlan, withCycle} from './data/templates.js';
+import {isOldKsenia, templatePlan, withCycle, ksLoop} from './data/templates.js';
 
-export const DB_V = 4;
+export const DB_V = 5;
 const PHASES = ['p1', 'p2', 'p3'];
 const TYPES = ['w', 'r', 't', 'c'];
 const STEPS = [0.5, 1, 1.25, 2, 2.5, 4, 5, 10];
@@ -80,7 +80,7 @@ function normCycle(ph) {
   if (!Object.keys(wk).length) return {};
   return {
     wk, min: Object.fromEntries(days(ph.min).filter(([, v]) => inRange(+v, 5, 300)).map(([wo, v]) => [wo, +v])),
-    ...(inRange(+ph.per, 1, 7) ? {per: Math.round(+ph.per)} : {}), ...(ph.light === true ? {light: true} : {}),
+    ...(inRange(+ph.per, 1, 7) ? {per: Math.round(+ph.per)} : {}), ...(ph.light === true ? {light: true} : {}), ...(ph.loop === true ? {loop: true} : {}),
     ...(typeof ph.tpl === 'string' ? {tpl: ph.tpl} : {}), ...(okDate(ph.from) ? {from: ph.from} : {}),
   };
 }
@@ -154,6 +154,8 @@ export function normalizeDB(raw) {
   if ((+d.v || 1) < 4 && isOldKsenia(db.plan)) {
     db.plan = templatePlan('ksenia'); db.phase = 'p1'; db.wo = Object.keys(db.plan.p1.w)[0];
   } else if ((+d.v || 1) < 4) db.plan = withCycle(db.plan);
+  // v5: программа Ксении по неделям → 4 тренировки по кругу. Копия от старой версии теряет пометку «по кругу» — возвращаем.
+  if ((+d.v || 1) < 5) Object.assign(db, ksLoop(db));
   db.custom = normCustom(d.custom);
   db.exs = normExs(d.exs);
   db.lastBackup = okDate(d.lastBackup) ? d.lastBackup : null;

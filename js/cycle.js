@@ -13,6 +13,17 @@ export const inCycle = (ph, wo) => isCycle(ph) && !!ph.wk[wo];
 const inBlock = (s, key, ph) => s.phase === key && !!ph.wk[s.wo] && (!ph.from || new Date(s.date) >= new Date(ph.from));
 export const timesDone = (sessions, key, ph, wo) => sessions.filter(s => inBlock(s, key, ph) && s.wo === wo).length;
 
+// Программа по кругу (plan[этап].loop): все тренировки списком, без недель и этапов. Счёт кругов — тот же, что у недель.
+export const isLoop = ph => isCycle(ph) && ph.loop === true;
+export const loopKeys = ph => Object.keys(ph.w).filter(wo => ph.wk[wo]);
+// Следующая по кругу — после последней сделанной; с самого начала — первая.
+export function nextLoop(sessions, key, ph) {
+  const keys = loopKeys(ph);
+  if (!keys.length) return null;
+  const last = [...sessions].sort(byDate).filter(s => inBlock(s, key, ph)).at(-1);
+  return last ? keys[(keys.indexOf(last.wo) + 1) % keys.length] : keys[0];
+}
+
 // Неделя программы для тренировки, сделанной n раз (после плана — дальше с тем же шагом).
 export function weekAt(ph, wo, n) {
   const ws = ph.wk[wo];
@@ -89,7 +100,7 @@ export function cycleAim(o) {
   const plan = planKg(o);
   const sets = Array.from({length: o.item.s}), fill = v => sets.map(() => v);
   const planWs = plan && (plan.per ? sets.map((_, i) => plan.per[Math.min(i, plan.per.length - 1)]) : fill(plan.lo));
-  if (!last) return plan ? out(o, planWs, tr, {why: base(o.item) ? 'замена: вес как в плане или чуть меньше' : 'вес по плану недели'}) : null;
+  if (!last) return plan ? out(o, planWs, tr, {why: base(o.item) ? 'замена: вес как в плане или чуть меньше' : 'вес по программе'}) : null;
   const rows = last.entries[o.item.id].slice(0, o.item.s), lastWs = sets.map((_, i) => +(rows[i] || rows.at(-1)).a), top = Math.max(...lastWs);
   if (o.light) return lightAim(o, planWs, lastWs, tr);
   const days = gapDays(o.sessions, o.now || new Date());
@@ -110,7 +121,7 @@ export function cycleAim(o) {
   if (top < plan.hi) return up(fill(Math.min(plan.hi, r1(top + o.step))));
   return top > plan.hi ? up(fill(r1(top + o.step))) : hold(o, fill(top), tr);
 }
-const hold = (o, ws, tr) => out(o, ws, tr, {why: `по плану недели; легко — добавь ${fmtN(o.step)} кг`});
+const hold = (o, ws, tr) => out(o, ws, tr, {why: `по программе; легко — добавь ${fmtN(o.step)} кг`});
 
 // Лёгкая неделя: −30% от своего последнего веса; если выходит рядом с планом — план.
 function lightAim(o, planWs, lastWs, tr) {
@@ -139,8 +150,11 @@ function plainAim(o, last, tr) {
 }
 
 // Подходы для карточки по цели.
+// По кругу (o.loop) в подходах сразу стоит свой последний вес, а цель — подсказкой рядом.
 export function cycleRows(o, A = cycleAim(o)) {
-  return Array.from({length: o.item.s}, (_, i) => ({a: o.t !== 'w' ? '' : A ? A.ws[i] : '', b: A ? A.r : topRep(o.item.r) || '', done: false}));
+  const last = o.loop && o.t === 'w' ? blockHistory(o.sessions, o.plan, o.item.id).at(-1) : null;
+  const prev = last ? last.entries[o.item.id] : null, was = i => +(prev[i] || prev.at(-1)).a;
+  return Array.from({length: o.item.s}, (_, i) => ({a: o.t !== 'w' ? '' : prev ? was(i) : A ? A.ws[i] : '', b: A ? A.r : topRep(o.item.r) || '', done: false}));
 }
 // Одна разминка: указанная в программе или лёгкий подход первого упражнения (50% × 10).
 export function cycleWarm(it, isFirst, w, step, min = 0) {

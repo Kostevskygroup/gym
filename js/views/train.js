@@ -12,7 +12,7 @@ import {finish, saveStale} from './finish.js';
 import {EQUIP, hasPhoto} from '../data/equipment.js';
 import {ownCover} from './covers.js';
 import {cyclePlanHtml, docAltHtml} from './cycle-card.js';
-import {cycleWarm, weekAt} from '../cycle.js';
+import {cycleWarm, weekAt, isLoop} from '../cycle.js';
 
 const UNIT_S = {w: 'повт', r: 'повт', t: 'сек', c: 'мин'};
 // Сколько повторов оставлять в запасе на этапе — для подсказки «Первый раз».
@@ -28,9 +28,12 @@ export function renderTrain() {
   if (!ph.w[db.wo]) updDB(d => ({...d, wo: keys[0]}));
   const k = WK.curKey(), c = draft(k), items = WK.itemsFor(k), live = WK.activeKey(), cy = WK.cycleOf(k);
   open = {};
-  let h = `<div class="pt"><button class="ptb" id="phbtn" aria-haspopup="dialog">Этап ${db.phase.slice(1)} · ${esc(ph.label)}${cy ? ` · неделя ${weekAt(cy.ph, cy.wo, cy.n)}` : ''}${ICON.down}</button><h1>Тренировка ${esc(db.wo)}</h1></div>`;
+  // по кругу этапов нет: вместо выбора этапа — какой круг идёт
+  const loop = isLoop(ph), tab = w => loop ? w.replace(/^Неделя /, 'Нед. ') : w;
+  let h = loop ? `<div class="pt"><small>${cy ? `Круг ${cy.n + 1}` : esc(ph.label)}</small><h1>${esc(db.wo)}</h1></div>`
+    : `<div class="pt"><button class="ptb" id="phbtn" aria-haspopup="dialog">Этап ${db.phase.slice(1)} · ${esc(ph.label)}${cy ? ` · неделя ${weekAt(cy.ph, cy.wo, cy.n)}` : ''}${ICON.down}</button><h1>Тренировка ${esc(db.wo)}</h1></div>`;
   if (c.start && WK.isStale(c)) h += `<div class="switch"><b>Тренировка от ${fmtD(c.last)} не завершена</b>Сохрани её той датой — или начни заново.<div class="g2" style="margin-top:12px"><button class="btn" id="t-stsave">Сохранить</button><button class="btn s2" id="t-stdrop">Начать заново</button></div></div>`;
-  h += `<div class="wosr"><div class="wos" id="wos">${keys.map(w => `<button class="${w === db.wo ? 'on' : ''}" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+  h += `<div class="wosr"><div class="wos" id="wos">${keys.map(w => `<button class="${w === db.wo ? 'on' : ''}" data-w="${esc(w)}">${esc(tab(w))}</button>`).join('')}</div>
     <button class="iconbtn" id="goplan" aria-label="Программа">${ICON.list}</button></div>
   <div class="session" id="session"></div>
   <div id="list">${listHtml(items)}</div>
@@ -63,7 +66,7 @@ const painHtml = (j, v) => {
 
 function bindTrain(k, live) {
   const guard = () => WK.activeKey() !== k || confirm('Идёт тренировка — переключиться? Отметки сохранятся.');
-  $('#phbtn').onclick = () => openPhase(guard);
+  const pb = $('#phbtn'); if (pb) pb.onclick = () => openPhase(guard);
   $$('#wos [data-w]').forEach(b => b.onclick = () => {if (b.dataset.w === state.db.wo || !guard()) return; updDB(d => ({...d, wo: b.dataset.w})); renderTrain();});
   $('#goplan').onclick = () => import('./plan.js').then(m => m.openPlan(state.db.phase, state.db.wo));
   if ($('#kneec')) $('#kneec').onclick = e => {
@@ -233,7 +236,7 @@ function onTap(ev) {
   const slot = card.dataset.slot, it = itemBySlot(slot), k = WK.curKey(), act = b.dataset.act;
   if (!it) return;
   const e = P.exOf(state.db, it.id);
-  if (act === 'tech') return openTech(it.id);
+  if (act === 'tech') return openTech(it.id, {k, it, done: () => renderTrain()});
   if (act === 'note') return openNote(it.id, () => renderCard(itemBySlot(slot)));
   if (act === 'swap') return openSwap(k, it, () => {renderTrain();});
   if (act === 'unswap') {

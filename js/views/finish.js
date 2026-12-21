@@ -10,7 +10,7 @@ import {ACH} from '../stats.js';
 import {keepAwake, haptic} from '../platform.js';
 import {stopRest} from '../timer.js';
 import {planWeek} from '../logic.js';
-import {inCycle, timesDone, weekAt} from '../cycle.js';
+import {inCycle, isLoop, timesDone, weekAt} from '../cycle.js';
 import {backupDue} from '../backup.js';
 import {cloudOk} from '../sync.js';
 
@@ -74,7 +74,8 @@ function weekOf(s) {
 
 export function report(s, prs) {
   const exOf = id => P.exOf(state.db, id), lw = state.db.bw.at(-1);
-  let t = `Неделя ${weekOf(s)} · ${P.phaseOf(state.db, s.phase).label} · ${s.wo} · ${fmtD(s.date)}${s.dur ? ' · ' + s.dur + ' мин' : ''}\n`;
+  const sph = P.phaseOf(state.db, s.phase), head = isLoop(sph) && inCycle(sph, s.wo) ? `${s.wo} · круг ${timesDone(state.db.sessions.filter(x => x.id !== s.id && new Date(x.date) <= new Date(s.date)), s.phase, sph, s.wo) + 1}` : `Неделя ${weekOf(s)} · ${sph.label} · ${s.wo}`;
+  let t = `${head} · ${fmtD(s.date)}${s.dur ? ' · ' + s.dur + ' мин' : ''}\n`;
   Object.entries(s.entries).forEach(([id, e]) => {
     const x = exOf(id);
     t += `${x.n}: ${e.map(r => x.t === 'w' ? `${r.a}×${r.b}` : r.b).join(', ')}${s.swaps && Object.values(s.swaps).includes(id) ? ' (замена)' : ''}\n`;

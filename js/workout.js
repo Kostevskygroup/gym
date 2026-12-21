@@ -39,7 +39,7 @@ export function stepFor(it) {
 }
 function cycleOpts(k, it, cy) {
   const o = optsFor(k, it), img = P.exOf(state.db, it.id).img;
-  return {...o, item: it, n: cy.n, plan: P.planOf(state.db), light: !!cy.ph.light, step: stepFor(it), min: EQUIP[img]?.min || 0, zero: img === 'smith' ? 'пустой гриф' : 'без веса'};
+  return {...o, item: it, n: cy.n, plan: P.planOf(state.db), light: !!cy.ph.light, loop: C.isLoop(cy.ph), step: stepFor(it), min: EQUIP[img]?.min || 0, zero: img === 'smith' ? 'пустой гриф' : 'без веса'};
 }
 export function aimFor(k, it) {
   const cy = cycleOf(k);
